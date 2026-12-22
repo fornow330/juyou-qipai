@@ -109,7 +109,8 @@ export function detect(ranks: number[]): Pat | null {
       let j = i;
       while (j + 1 < triples.length && triples[j + 1] === triples[j] + 1 && triples[j] < 14) j++;
       const run = triples.slice(i, j + 1);
-      if (run[run.length - 1] > 14) continue;
+      // 飞机不能用 2 和大小王；单组三张（三带一/三带二）可以用 2
+      if (run.length > 1 && run[run.length - 1] > 14) continue;
       const k = run.length;
       const base = 3 * k;
       const rest = n - base;
@@ -136,6 +137,8 @@ export function detect(ranks: number[]): Pat | null {
     const rest = n - 4;
     const others = ks.filter((r) => r !== f);
     if (rest === 2 && others.length === 2 && others.every((r) => cnt(r) === 1)) return { k: 'four1', main: f, len: 1, n };
+    // 两副牌里也认「四带一对」
+    if (rest === 2 && others.length === 1 && cnt(others[0]) === 2) return { k: 'four1', main: f, len: 1, n };
     if (rest === 4 && others.length === 2 && others.every((r) => cnt(r) === 2)) return { k: 'four2', main: f, len: 1, n };
   }
 
@@ -153,6 +156,8 @@ export function beats(a: Pat | null, b: Pat): boolean {
   if (a.k === 'rocket') return false;
   if (b.k === 'bomb' && a.k !== 'bomb') return true;
   if (a.k === 'bomb' && b.k !== 'bomb') return false;
+  // 炸弹对炸弹：两副牌里 5~8 张同点也是炸弹，张数多的压张数少的，同张数比点数
+  if (a.k === 'bomb' && b.k === 'bomb') return b.n > a.n || (b.n === a.n && b.main > a.main);
   return a.k === b.k && a.len === b.len && a.n === b.n && b.main > a.main;
 }
 
@@ -182,7 +187,8 @@ export function genMoves(hand: number[], rank: number[]): Move[] {
     push([a[0]]);
     if (a.length >= 2) push(a.slice(0, 2));
     if (a.length >= 3) push(a.slice(0, 3));
-    if (a.length >= 4) push(a.slice(0, 4));
+    // 两副牌里同点能有 5~8 张，都是炸弹，张数越多越大
+    for (let k = 4; k <= a.length; k++) push(a.slice(0, k));
   }
   // 三带
   for (const r of ranks) {
@@ -270,6 +276,7 @@ export function genMoves(hand: number[], rank: number[]): Move[] {
       for (let j = i + 1; j < rest.length; j++)
         if (ids(rest[i]).length >= 2 && ids(rest[j]).length >= 2)
           push([...a.slice(0, 4), ...ids(rest[i]).slice(0, 2), ...ids(rest[j]).slice(0, 2)]);
+    for (const r of rest) if (ids(r).length >= 2) push([...a.slice(0, 4), ...ids(r).slice(0, 2)]);
   }
   // 王炸：一小一大；两副牌还有四张王
   if (by.has(16) && by.has(17)) {
@@ -402,6 +409,7 @@ export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
   };
 
   function* run(): Flow {
+    let redeals = 0;
     for (;;) {
       // 发牌
       const all = shuffle(r, Array.from({ length: total }, (_, i) => i));
@@ -439,9 +447,16 @@ export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
           yield say({ ev: 'bid', seat: s, val: 0 });
         }
       }
-      if (highSeat < 0) {
+      if (highSeat < 0 && redeals++ < 5) {
         yield say({ ev: 'redeal' });
         continue;
+      }
+      if (highSeat < 0) {
+        // 兜底：连着没人叫，直接让第一家当地主（1 分底），不至于卡死
+        highSeat = first;
+        high = 1;
+        st.bid = 1;
+        yield say({ ev: 'bid', seat: first, val: 1 });
       }
       st.landlord = highSeat;
       st.mult = high;

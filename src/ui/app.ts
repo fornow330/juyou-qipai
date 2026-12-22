@@ -26,6 +26,8 @@ export class App {
   code = '';
   busy = false;
   toastMsg = '';
+  /** 聊天看过多少条，用来显示未读数 */
+  private seenChat = 0;
   private off: (() => void) | null = null;
   private toastTimer: any = null;
 
@@ -175,7 +177,7 @@ export class App {
 
   chatBtn() {
     const t = this.table;
-    const n = t ? t.chat.length : 0;
+    const n = t ? Math.max(0, t.chat.length - this.seenChat) : 0;
     return `<div class="actions" style="padding-top:6px">
       <button class="btn sm ghost" data-act="chat">💬 聊天${n ? ` (${n})` : ''}</button>
       <button class="btn sm ghost" data-act="rules">规则</button>
@@ -261,6 +263,8 @@ export class App {
           if (t.def) this.def = t.def;
           this.toast('已进房间，等房主开始');
         } catch (e: any) {
+          this.off?.();
+          this.off = null;
           this.table = null;
           this.toast(e?.message || '连接失败');
         } finally {
@@ -405,9 +409,13 @@ export class App {
   openChat() {
     const t = this.table;
     if (!t) return;
+    this.seenChat = t.chat.length;
+    this.render();
     const sheet = document.createElement('div');
     sheet.className = 'sheet';
+    let off: (() => void) | null = null;
     const draw = () => {
+      this.seenChat = t.chat.length;
       const lines = t.chat
         .slice(-40)
         .map((l) => `<div class="chatline"><b>${esc(l.name)}</b>：${esc(l.text)}</div>`)
@@ -424,17 +432,31 @@ export class App {
       </div>`;
       sheet.onclick = (e) => {
         const el = e.target as HTMLElement;
-        if (el.dataset?.say) t.sendChat(el.dataset.say);
-        else if (el.closest('[data-send]')) {
+        if (el.dataset?.say) {
+          t.sendChat(el.dataset.say);
+          draw();
+        } else if (el.closest('[data-send]')) {
           const inp = sheet.querySelector('#chat-in') as HTMLInputElement;
           t.sendChat(inp.value);
           inp.value = '';
-        } else if (el === sheet) sheet.remove();
-        setTimeout(draw, 0);
+          draw();
+        } else if (el === sheet) {
+          off?.();
+          off = null;
+          sheet.remove();
+        }
       };
     };
     draw();
     document.body.appendChild(sheet);
+    // 来消息就刷一下，不然面板一直停在打开那一刻
+    off = t.on(() => {
+      if (!sheet.isConnected) {
+        off?.();
+        return;
+      }
+      draw();
+    });
   }
 
   openRules() {
@@ -444,7 +466,7 @@ export class App {
       <h3>规则与联机</h3>
       <p class="sub" style="margin-bottom:10px">同一局的每台手机跑同一份局面，只用同一个随机种子；游戏每问一个问题就编号，轮到谁的手机回答就发出去，别人的手机等到这个编号的回答再继续。房主居中转发并保存全部回答，掉线回来把错过的补给他。</p>
       <div class="chatline"><b>斗地主</b>：54 张，叫分 1–3，炸弹翻倍，地主对两农。</div>
-      <div class="chatline"><b>四人斗地主</b>：两副 108 张，地主 33 张对三农，四张同点即炸弹。</div>
+      <div class="chatline"><b>四人斗地主</b>：两副 108 张，地主 33 张对三农；同点四张起就是炸弹，五到八张同点的炸弹更大（张数多的压张数少的，同张数比点数）。</div>
       <div class="chatline"><b>象棋</b>：红先黑后，绝杀、困毙判负，三次重复局面或 60 回合无吃子作和。</div>
       <div class="chatline"><b>军棋</b>：25 子暗棋，行营不可被吃；地雷只有工兵能挖，别的棋子碰上去自己死、雷还在；炸弹同归于尽；司令阵亡后军旗亮明；夺得军旗或对方无子可动获胜。</div>
       <div class="chatline"><b>血流成河·换三张</b>：108 张，换三张（换给下家/对家/上家）→ 定缺 → 碰杠胡。胡牌不退场，接着摸打，一手牌可以多次胡，一炮也能多响，一直打到牌墙摸完。</div>

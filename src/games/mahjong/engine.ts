@@ -4,8 +4,9 @@ import type { Ask } from '../../core/flow';
 import type { GameCfg, GameDef } from '../../core/session';
 
 /* 血流成河换三张（四川麻将）：
- * 108 张（万筒条 1-9 各四张），四人，换三张 → 定缺 → 摸打，碰/杠/胡，
- * 胡了退出，剩下的继续（血战到底式的「血流成河」：一炮可多响，每人可多次结算）。
+ * 108 张（万筒条 1-9 各四张），四人，换三张 → 定缺 → 摸打，碰/杠/胡。
+ * 血流成河：胡牌不退场，接着摸打，同一手牌可以多次胡，一炮也能多响，
+ * 一直打到牌墙摸完才结算。
  * 牌编码 0..26：花色 = ⌊t/9⌋（0万 1筒 2条），点数 = t%9+1。 */
 
 export const SUITS = ['万', '筒', '条'];
@@ -44,7 +45,6 @@ export interface MjState {
   scores: number[];
   log: string[];
   gangFlag: boolean; // 刚杠完摸的牌（杠上花）
-  robTile: number;
 }
 
 /* ---------------- 牌型 ---------------- */
@@ -280,7 +280,6 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
     scores: [0, 0, 0, 0],
     log: [],
     gangFlag: false,
-    robTile: -1,
   };
 
   function log(s: string) {
@@ -399,13 +398,22 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
           log(`${cur}号 补杠 ${tileName(t)}`);
           payGang(cur, 1);
           yield say({ ev: 'gang', seat: cur, tile: t, kind: 'bugang' });
-          // 抢杠胡
+          // 抢杠胡：这一张被胡走，这一杠就不算成立
+          let robbed = false;
           for (let s = 0; s < 4; s++) {
             if (s === cur) continue;
             if (canHu(st.hands[s], st.melds[s], st.missing[s], t)) {
               const a: any = yield ask({ t: 'claim', seat: s, d: { tile: t, rob: true, canHu: true, canPeng: false, canGang: false } });
-              if (a && a.a === 'hu') win(s, cur, false, true);
+              if (a && a.a === 'hu') {
+                win(s, cur, false, true);
+                robbed = true;
+              }
             }
+          }
+          if (robbed) {
+            // 副露退回「碰」，已经收的杠分退回，接着照常摸牌，手牌张数才对得上
+            m.t = 'peng';
+            payGang(cur, -1);
           }
           // 补杠的人在血流成河里继续摸一张
           claimed = false;
@@ -521,11 +529,6 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
     log(`${seat}号 胡牌${from < 0 ? '（自摸）' : `（${from}号点炮）`} ${names.join('·')} ${points}分`);
   }
 
-  /** 血流成河里没人退场，所以不算“只剩一家”，只在牌墙摸完时收局 */
-  function checkOver(): boolean {
-    return false;
-  }
-
   return { state: st, flow: run() };
 }
 
@@ -542,7 +545,7 @@ export function view(st: MjState, seat: number) {
   return {
     game: 'mahjong',
     hand: st.hands[seat] || [],
-    counts: st.hands.map((h, i) => (i === seat ? h.length : h.length)),
+    counts: st.hands.map((h) => h.length),
     melds: st.melds,
     discards: st.discards,
     missing: st.missing,

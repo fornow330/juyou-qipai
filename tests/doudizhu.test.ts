@@ -32,6 +32,20 @@ describe('斗地主', () => {
     expect(detect([16, 16, 17])).toBe(null);
     expect(detect([16, 16, 17, 17])!.k).toBe('rocket');
     expect(detect([14, 15, 16])).toBe(null);
+    // 三张 2 带牌是合法的（2 只是不能进顺子/飞机）
+    expect(detect([15, 15, 15, 3])!.k).toBe('trio1');
+    expect(detect([15, 15, 15, 3, 3])!.k).toBe('trio2');
+    // 四带一对也认
+    expect(detect([9, 9, 9, 9, 5, 5])!.k).toBe('four1');
+    // 两副牌：五到八张同点都是炸弹，张数多的更大
+    const b4 = detect([9, 9, 9, 9])!;
+    const b8 = detect([9, 9, 9, 9, 9, 9, 9, 9])!;
+    expect(b8.k).toBe('bomb');
+    expect(beats(b4, b8)).toBe(true);
+    expect(beats(b8, b4)).toBe(false);
+    // 同张数比点数：8 张 10 压得过 8 张 9，反过来不行
+    expect(beats(detect([9, 9, 9, 9, 9, 9, 9, 9])!, detect([10, 10, 10, 10, 10, 10, 10, 10])!)).toBe(true);
+    expect(beats(detect([10, 10, 10, 10, 10, 10, 10, 10])!, detect([9, 9, 9, 9, 9, 9, 9, 9])!)).toBe(false);
   });
 
   it('压牌', () => {

@@ -78,6 +78,10 @@ export class Table {
   private log: { qid: number; p: any }[] = [];
   private pingTimer: any = null;
   private lastPing = 0;
+  /** 断线自动重连的尝试次数，连回一次就清零 */
+  private rejoin = 0;
+  /** 主动离开：标记后不再自动重连 */
+  private gone = false;
   readonly id = newId();
   hostCode = '';
 
@@ -259,14 +263,15 @@ export class Table {
   }
 
   async joinRoom(code: string, name: string) {
+    // 重连时先把上一轮的连接清掉，不然会越连越多
+    clearInterval(this.pingTimer);
+    this.gone = false;
+    try {
+      this.peer?.destroy();
+    } catch {}
+    this.peer = null;
+    this.conn = null;
     await new Promise<void>((res, rej) => {
-      // 重连时先把上一轮的连接清掉，不然会越连越多
-      clearInterval(this.pingTimer);
-      try {
-        this.peer?.destroy();
-      } catch {}
-      this.peer = null;
-      this.conn = null;
       let settled = false;
       const ok = () => {
         if (!settled) {
@@ -276,17 +281,24 @@ export class Table {
       };
       (this as any)._welcomed = ok;
       const peer = new Peer({ debug: 0 });
+      this.peer = peer; // 先记下来，失败时也能销毁，不留悬空连接
+      const fail = (msg: string) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(to);
+        try {
+          peer.destroy();
+        } catch {}
+        if (this.peer === peer) this.peer = null;
+        rej(new Error(msg));
+      };
+      let to: any = null;
       peer.on('open', () => {
-        this.peer = peer;
         const c = peer.connect(PREFIX + code, { reliable: true });
-        const to = setTimeout(() => {
-          if (!settled) {
-            settled = true;
-            rej(new Error('找不到这个房间，检查房间码和网络'));
-          }
-        }, 12000);
+        to = setTimeout(() => fail('找不到这个房间，检查房间码和网络'), 12000);
         c.on('open', () => {
           this.conn = c;
+          this.rejoin = 0;
           c.send(JSON.stringify({ k: 'hi', id: this.id, name } as Msg));
           this.startPing();
         });
@@ -294,14 +306,20 @@ export class Table {
         c.on('close', () => {
           this.connected = false;
           this.emit();
+          // 主动退出、或者连试几次都不行就别再骚扰了
+          if (this.gone) return;
+          if (this.rejoin++ >= 5) {
+            this.error = '和房主断开了，重连通不上';
+            this.emit();
+            return;
+          }
           // 断线自动重连（切后台、进隧道都会断）
-          setTimeout(() => this.joinRoom(code, name).catch(() => {}), 2500);
-        });
-        peer.on('error', () => {
-          clearTimeout(to);
-          rej(new Error('连不上联机服务器，检查网络'));
+          setTimeout(() => {
+            if (!this.gone) this.joinRoom(code, name).catch(() => {});
+          }, 2500);
         });
       });
+      peer.on('error', () => fail('连不上联机服务器，检查网络'));
     });
     this.mode = 'guest';
   }
@@ -317,6 +335,8 @@ export class Table {
       this.mySeat = m.seat;
       this.seats = m.seats;
       this.connected = true;
+      this.rejoin = 0;
+      this.error = '';
       if (m.gameId && !this.def) this.def = defById(m.gameId) || this.def;
       const w = (this as any)._welcomed as (() => void) | undefined;
       if (w) w();
@@ -422,6 +442,7 @@ export class Table {
   }
 
   leave() {
+    this.gone = true;
     clearTimeout(this.timer);
     clearInterval(this.pingTimer);
     if (this.mode === 'guest') {

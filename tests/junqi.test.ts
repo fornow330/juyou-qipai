@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Session } from '../src/core/session';
-import { junqi, randomSetup, isCamp, isRail, legalMoves, cell, ownCells, T } from '../src/games/junqi/engine';
+import { junqi, randomSetup, isCamp, isRail, legalMoves, cell, ownCells, hqOf, T, T_NAME } from '../src/games/junqi/engine';
 import { create } from '../src/games/junqi/engine';
 import { rng } from '../src/core/rng';
 
@@ -14,6 +14,34 @@ describe('军棋', () => {
         expect(list.every((p) => mine.has(p.c))).toBe(true);
         expect(new Set(list.map((p) => p.c)).size).toBe(25);
       }
+  });
+  it('布阵：两个大本营一个放军旗一个放地雷，普通子不进大本营', () => {
+    for (let seat = 0; seat < 2; seat++)
+      for (let i = 0; i < 10; i++) {
+        const list = randomSetup(rng(i * 17 + seat), seat);
+        const hq = hqOf(seat);
+        const inHq = list.filter((p) => hq.includes(p.c));
+        expect(inHq.length).toBe(2);
+        expect(inHq.some((p) => p.t === T.Junqi)).toBe(true);
+        expect(inHq.every((p) => p.t === T.Junqi || p.t === T.Dilei)).toBe(true);
+        // 校验也认这个布局
+        expect(list.length).toBe(25);
+      }
+  });
+  it('普通走动只报坐标，不泄露暗棋种类', () => {
+    const names = Object.values(T_NAME);
+    for (let g = 0; g < 8; g++) {
+      const s = new Session(junqi, { seed: 700 + g, seats: 2, opts: {} });
+      let n = 0;
+      while (s.ask && n++ < 800) s.answer(junqi.ai(s.state, s.ask));
+      const logs: string[] = (s.state as any).log || [];
+      const moves = logs.filter((l) => l.startsWith('第'));
+      expect(moves.length).toBeGreaterThan(0);
+      for (const line of moves) {
+        expect(line).toMatch(/^第[0-9]+行[0-9]+列 → 第[0-9]+行[0-9]+列$/);
+        for (const nm of names) expect(line.includes(nm)).toBe(false);
+      }
+    }
   });
   it('铁路格判断', () => {
     expect(isRail(cell(0, 0))).toBe(true);

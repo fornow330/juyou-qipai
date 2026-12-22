@@ -66,7 +66,10 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
   let mineHtml = '';
   let actions = '';
   const hand: number[] = (v.hand || []).slice().sort((a: number, b: number) => v.rank[a] - v.rank[b] || v.suit[a] - v.suit[b]);
-  const rows: number[][] = hand.length > 13 ? [hand.slice(0, Math.ceil(hand.length / 2)), hand.slice(Math.ceil(hand.length / 2))] : [hand];
+  // 手牌多的时候按每排最多 11 张分排（两副牌地主 33 张，两排会挤出屏幕）
+  const per = Math.max(9, Math.ceil(hand.length / Math.ceil(hand.length / 11)));
+  const rows: number[][] = [];
+  for (let i = 0; i < hand.length; i += per) rows.push(hand.slice(i, i + per));
   mineHtml = rows.map((r) => `<div class="hand">${r.map((x) => cardHtml(x, v)).join('')}</div>`).join('');
 
   if (myTurn) {
@@ -105,7 +108,7 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
   el.innerHTML = `<div class="tablewrap">
     <div class="opps">${oppHtml}</div>
     <div class="center">${bottomHtml}${lastHtml}
-      <div class="logline">倍数 ×${v.mult ?? 1}${v.bombs ? ` · 炸弹 ${v.bombs}` : ''}</div>
+      <div class="logline">倍数 ×${(v.mult ?? 1) * Math.pow(2, v.bombs || 0)}${v.bombs ? `（${v.mult ?? 1} 底 × 炸弹 2^${v.bombs}）` : ''}</div>
     </div>
     <div class="mine">
       <div class="tip">${tip}</div>
@@ -157,6 +160,10 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
       c.answer([]);
     };
 
+  if (v.phase !== 'over') {
+    // 有人重开了一局，别把上一局的结算层留在屏幕上
+    document.querySelectorAll('[data-ddzover]').forEach((n) => n.remove());
+  }
   if (v.phase === 'over' && v.result) overlay(el, c, v);
 }
 

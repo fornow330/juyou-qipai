@@ -152,6 +152,14 @@ export function renderMj(el: HTMLElement, c: Ctx) {
     (n as HTMLElement).onclick = () => c.answer({ a: (n as HTMLElement).dataset.claim });
   });
 
+  if (v.phase !== 'over') {
+    // 重开一局后清掉上一局的结算层
+    const old = document.querySelector('[data-mjover]');
+    if (old) {
+      old.remove();
+      shownOver = false;
+    }
+  }
   if (v.phase === 'over' && !shownOver) {
     shownOver = true;
     overlay(c, v);
@@ -175,8 +183,10 @@ function overlay(c: Ctx, v: any) {
       return `<div class="chatline">${w.from < 0 ? `${win} 自摸` : `${from} 点炮 → ${win}`}${names ? ` · ${names}` : ''} · ${w.points}分</div>`;
     })
     .join('');
+  document.querySelectorAll('[data-mjover]').forEach((n) => n.remove());
   const div = document.createElement('div');
   div.className = 'overlay';
+  div.dataset.mjover = '1';
   div.innerHTML = `<div class="card2">
     <h2>本局结束</h2>
     <div style="margin:8px 0">${rows}</div>

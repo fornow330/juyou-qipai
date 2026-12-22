@@ -265,7 +265,8 @@ function applyMove(st: JqState, from: number, to: number): string {
   let text = '';
   if (!d) {
     p.c = to;
-    text = `${T_NAME[p.t]} 移动`;
+    // 只报坐标：暗棋走动不能把棋子种类写进公开的日志里
+    text = `第${cy(from) + 1}行${cx(from) + 1}列 → 第${cy(to) + 1}行${cx(to) + 1}列`;
   } else {
     const r = battle(p, d);
     // 交过手的棋子双方都亮明
@@ -306,12 +307,15 @@ function noMoves(st: JqState, seat: number): boolean {
 
 export function randomSetup(r: Rng, seat: number): { c: number; t: number }[] {
   const cells = ownCells(seat).filter((c) => !isCamp(c));
-  const flagCell = hqOf(seat)[Math.floor(r() * 2)];
+  const hqs = hqOf(seat);
+  const flagCell = hqs[Math.floor(r() * 2)];
+  const otherHq = hqs[0] === flagCell ? hqs[1] : hqs[0];
   const out: { c: number; t: number }[] = [];
-  const used = new Set<number>([flagCell]);
+  const used = new Set<number>([flagCell, otherHq]);
   out.push({ c: flagCell, t: T.Junqi });
+  out.push({ c: otherHq, t: T.Dilei });
   const backRows = cells.filter((c) => localRow(cy(c), seat) <= 1 && !used.has(c));
-  const mines = shuffle(r, backRows).slice(0, 3);
+  const mines = shuffle(r, backRows).slice(0, 2);
   for (const c of mines) {
     used.add(c);
     out.push({ c, t: T.Dilei });
@@ -348,6 +352,8 @@ function validSetup(list: { c: number; t: number }[], seat: number): boolean {
     if (!(PIECES as number[]).includes(it.t)) return false;
     if (it.t === T.Dilei && localRow(cy(it.c), seat) > 1) return false;
     if (it.t === T.Junqi && !hqOf(seat).includes(it.c)) return false;
+    // 大本营里的子再也动不了，只允许军旗和地雷
+    if (isHQ(it.c) && it.t !== T.Junqi && it.t !== T.Dilei) return false;
     seen.add(it.c);
     types.push(it.t);
   }

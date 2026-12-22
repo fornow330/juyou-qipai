@@ -29,6 +29,7 @@ export function renderXq(el: HTMLElement, c: Ctx) {
       const cls = ['c'];
       if (isLast) cls.push('last');
       if (p) {
+        if (isT) cls.push('tgt');
         const col = colorOf(p);
         const t = typeOf(p);
         const txt = (PIECE_TXT as Record<number, string[]>)[t]?.[col] ?? '?';
