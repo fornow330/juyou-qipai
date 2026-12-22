@@ -14,6 +14,7 @@ import {
   randomSetup,
 } from '../../games/junqi/engine';
 import { rng } from '../../core/rng';
+import { clearOver, showOver } from './overbox';
 
 let layout: { c: number; t: number }[] | null = null;
 let layFor = -1;
@@ -90,6 +91,13 @@ export function renderJq(el: HTMLElement, c: Ctx) {
   </div>`;
 
   fitBoard(el);
+  if (v.phase === 'over') {
+    const nm = (i: number) => esc(c.table.seats[i]?.name || (i === c.mySeat ? '我' : '电脑'));
+    const rows = `<div class="res"><span>${nm(c.mySeat)}</span><span>剩 ${v.alive ? v.alive[c.mySeat] : '-'} 子</span></div>
+      <div class="res"><span>${nm(1 - c.mySeat)}</span><span>剩 ${v.alive ? v.alive[1 - c.mySeat] : '-'} 子</span></div>`;
+    const t = v.winner === 2 ? '和棋' : v.winner === c.mySeat ? '你赢了' : '你输了';
+    showOver('junqi', t, tipText(c, v, ask, setup), c, rows);
+  } else clearOver('junqi');
   el.querySelectorAll('[data-cell]').forEach((n) => {
     const i = Number((n as HTMLElement).dataset.cell);
     (n as HTMLElement).onclick = () => {

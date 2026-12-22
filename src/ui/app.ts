@@ -101,7 +101,7 @@ export class App {
     const t = this.table!;
     const def = this.def;
     if (!def)
-      return `<div class="h1">正在进房…</div><p class="sub">正在等房主回话，稍等一下</p>
+      return `<div class="h1">正在进房…</div><p class="sub">${t.error ? esc(t.error) : '正在等房主回话，稍等一下'}</p>
         <div class="actions"><button class="btn ghost" data-act="leave">退出</button></div>`;
     const isHost = t.mode === 'host';
     const need = def.min;
@@ -112,7 +112,7 @@ export class App {
       if (!s) {
         cells.push(`<div class="seat empty" data-act="${isHost ? 'addbot' : ''}">${isHost ? '＋ 加电脑' : '空位'}</div>`);
       } else {
-        const me = s.id === t.id;
+        const me = t.mode === 'guest' ? i === t.mySeat : s.id === t.id;
         cells.push(`<div class="seat ${me ? 'me' : ''}">
           <div><b>${esc(s.name)}</b> ${i === 0 ? '<span class="tag">房主</span>' : ''}</div>
           <div class="tag">${s.ai ? '电脑' : me ? '我' : s.away ? '断线中' : '在线'}</div>
@@ -121,6 +121,7 @@ export class App {
     }
     const canStart = seats.filter((s) => !s.ai).length >= 1;
     return `
+      ${t.error ? `<div class="errbar">${esc(t.error)}<button class="btn sm" data-act="home">回首页</button></div>` : ''}
       <div class="h1">${def.name}</div>
       <p class="sub">${def.desc}</p>
       <div class="panel">
@@ -142,7 +143,7 @@ export class App {
         </div>
       </div>
       <div class="panel" style="margin-top:12px">
-        <div class="chatline">把房间码告诉朋友，他在这台手机上输入即可加入；空位会由电脑补上。</div>
+        <div class="chatline">把房间码告诉朋友，他在自己手机上输入就能进来；空着的座位由电脑补上。</div>
       </div>
       ${this.chatBtn()}`;
   }
@@ -171,6 +172,7 @@ export class App {
         <span class="pill" data-act="net">${t.mode === 'guest' ? (t.connected ? '在线' : '重连中') : t.mode === 'host' ? '房主' : '本机'}${t.rtt != null ? ` · ${t.rtt}ms` : ''}</span>
         <button class="btn sm ghost" data-act="leave">退出</button>
       </div>
+      ${t.error ? `<div class="errbar">${esc(t.error)}<button class="btn sm" data-act="home">回首页</button></div>` : ''}
       <div id="gameroot" style="flex:1;display:flex;flex-direction:column;min-height:0"></div>
       ${this.chatBtn()}`;
   }
@@ -346,6 +348,10 @@ export class App {
         this.leaveTable();
         break;
       }
+      case 'home': {
+        this.leaveTable();
+        break;
+      }
       case 'chat':
         this.openChat();
         break;
@@ -479,6 +485,7 @@ export class App {
       <div class="chatline"><b>象棋</b>：红先黑后，绝杀、困毙判负，三次重复局面或 60 回合无吃子作和。</div>
       <div class="chatline"><b>军棋</b>：25 子暗棋，行营不可被吃；地雷只有工兵能挖，别的棋子碰上去自己死、雷还在；炸弹同归于尽；司令阵亡后军旗亮明；夺得军旗或对方无子可动获胜。</div>
       <div class="chatline"><b>血流成河·换三张</b>：108 张，换三张（四人各选 3 张同花色的牌，按 下家/对家/上家 方向一次性换过去）→ 定缺 → 碰杠胡。有缺门的牌必须先打完才能碰/胡。胡牌不退场，接着摸打，一手牌可以多次胡，一炮也能多响，一直打到牌墙摸完。</div>
+      <div class="chatline"><b>计时</b>：联机时轮到谁 40 秒不操作，就由电脑按最保守的一步替他走（叫分兜底 1 分、出牌兜底最小单张、棋类走第一个合法着法）。</div>
       <div class="chatline"><b>杠分</b>：暗杠全桌各付 2 分，补杠各付 1 分，直杠由点杠的那家付 2 分；牌墙摸完就不能杠了。</div>
       <div style="height:10px"></div>
       <button class="btn" data-close>知道了</button>
@@ -486,7 +493,7 @@ export class App {
     </div>`;
     document.body.appendChild(sheet);
     sheet.onclick = (e) => {
-      if ((e.target as HTMLElement).dataset?.close || e.target === sheet) sheet.remove();
+      if ((e.target as HTMLElement).hasAttribute('data-close') || e.target === sheet) sheet.remove();
     };
   }
 }

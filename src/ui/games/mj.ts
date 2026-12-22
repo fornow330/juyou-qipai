@@ -72,7 +72,7 @@ export function renderMj(el: HTMLElement, c: Ctx) {
 
   let actions = '';
   if (swapQ) {
-    actions = `<button class="btn" data-swap ${sel.length === 3 ? '' : 'disabled'}>换这三张</button>`;
+    actions = `<button class="btn" data-swap>换这三张${sel.length ? `（${sel.length}/3）` : ''}</button>`;
   } else if (queQ) {
     actions = [0, 1, 2]
       .map((s) => `<button class="btn" data-que="${s}">缺${SUITS[s]}（${hand.filter((t) => suitOf(t) === s).length}张）</button>`)
@@ -83,7 +83,8 @@ export function renderMj(el: HTMLElement, c: Ctx) {
     const cnt: Record<number, number> = {};
     for (const t of hand) cnt[t] = (cnt[t] || 0) + 1;
     // 牌墙空了不能杠（杠要补一张），按钮也别给
-    for (const t of Object.keys(cnt)) if (cnt[+t] === 4 && v.wall > 0) gangList.push(+t);
+    for (const t of Object.keys(cnt))
+      if (cnt[+t] === 4 && v.wall > 0 && Math.floor(+t / 9) !== v.missing[me]) gangList.push(+t);
     // 补杠：碰过的牌手里还有一张
     const buList = (v.melds[me] || [])
       .filter((m: any) => m.t === 'peng' && cnt[m.tile] >= 1 && v.wall > 0)
@@ -108,7 +109,9 @@ export function renderMj(el: HTMLElement, c: Ctx) {
       ? `换三张（换给${DIR_TXT[v.dir] ?? '下家'}）：选 3 张同一花色（已选 ${sel.length}/3${sel.length ? '：' + sel.map((i) => tileName(hand[i])).join(' ') : ''}）`
       : queQ
         ? '定缺：选一门打完再胡'
-        : myTurnQ
+        : claimQ
+          ? `别人打出 ${ask.d && ask.d.tile != null ? tileName(ask.d.tile) : '一张牌'}，要胡/碰/杠吗？`
+          : myTurnQ
           ? `轮到你${drawn >= 0 ? `（摸到 ${tileName(drawn)}）` : ''}`
           : `等 ${esc(c.table.seats[ask.seat]?.name || '')}…`;
 
@@ -221,11 +224,11 @@ function overlay(c: Ctx, v: any) {
   document.body.appendChild(div);
   div.onclick = (e) => {
     const t = e.target as HTMLElement;
-    if (t.dataset?.again) {
+    if (t.hasAttribute('data-again')) {
       div.remove();
       shownOver = false;
       c.table.restart({ seed: (Date.now() % 100000) + 13, seats: 4, opts: {} });
-    } else if (t.dataset?.close || t === div) {
+    } else if (t.hasAttribute('data-close') || t === div) {
       div.remove();
     }
   };

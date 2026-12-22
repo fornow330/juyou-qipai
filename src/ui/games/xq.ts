@@ -1,4 +1,5 @@
 import type { Ctx } from '../app';
+import { clearOver, showOver } from './overbox';
 import { PIECE_TXT, colorOf, idx, legalMoves, typeOf } from '../../games/xiangqi/engine';
 
 let xsel = -1;
@@ -61,6 +62,18 @@ export function renderXq(el: HTMLElement, c: Ctx) {
     </div>
   </div>`;
 
+  if (v.phase === 'over') {
+    const t = v.winner === 2 ? '和棋' : v.winner === c.mySeat ? '你赢了' : '你输了';
+    const sub =
+      v.winner === 2
+        ? esc(v.reason)
+        : v.reason === '绝杀'
+          ? `${v.winner === c.mySeat ? esc(oppName) : '你'}被将死`
+          : v.reason === '困毙'
+            ? `${v.winner === c.mySeat ? esc(oppName) : '你'}无子可动，困毙`
+            : esc(v.reason);
+    showOver('xiangqi', t, sub, c, '');
+  } else clearOver('xiangqi');
   el.querySelectorAll('[data-cell]').forEach((n) => {
     const cell = Number((n as HTMLElement).dataset.cell);
     (n as HTMLElement).onclick = () => {

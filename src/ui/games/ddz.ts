@@ -200,10 +200,10 @@ function overlay(el: HTMLElement, c: Ctx, v: any) {
   document.body.appendChild(div);
   div.onclick = (e) => {
     const t = e.target as HTMLElement;
-    if (t.dataset?.again) {
+    if (t.hasAttribute('data-again')) {
       div.remove();
       c.table.restart({ seed: (Date.now() % 100000) + 7, seats: c.table.seats.length, opts: {} });
-    } else if (t.dataset?.close || t === div) div.remove();
+    } else if (t.hasAttribute('data-close') || t === div) div.remove();
   };
 }
 

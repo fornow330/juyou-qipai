@@ -747,3 +747,18 @@ input.txt::placeholder {
   pointer-events: none;
   user-select: none;
 }
+
+/* 断线 / 房间关闭提示条：以前只存在 table.error 里，界面上完全看不见 */
+.errbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 4px 0 0;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: rgba(255, 92, 92, 0.16);
+  border: 1px solid rgba(255, 92, 92, 0.45);
+  color: #ffb4b4;
+  font-size: 13px;
+}

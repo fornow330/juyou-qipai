@@ -42,16 +42,24 @@ type Msg =
   | { k: 'chat'; seat: number; name: string; text: string; at: number }
   | { k: 'ping'; t: number }
   | { k: 'pong'; t: number }
-  | { k: 'bye' };
+  | { k: 'bye'; why?: 'host' };
 
+/** 每个标签页一个稳定 id：用 sessionStorage 而不是 localStorage，
+ *  否则同一浏览器开两个标签页（自己跟自己联机测试、或者手机分屏双开）会撞成同一个 id，
+ *  房主会把自己的座位当成客人。同一标签页刷新后 id 不变，断线重连照样认得出自己。 */
 export function newId(): string {
-  const k = 'qipai.dev';
-  let v = localStorage.getItem(k);
-  if (!v) {
-    v = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
-    localStorage.setItem(k, v);
+  const k = 'qipai.sid';
+  const mk = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+  try {
+    let v = sessionStorage.getItem(k);
+    if (!v) {
+      v = mk();
+      sessionStorage.setItem(k, v);
+    }
+    return v;
+  } catch {
+    return mk();
   }
-  return v;
 }
 
 export function myName(): string {
@@ -208,12 +216,14 @@ export class Table {
         return;
       }
       if (m.k === 'hi') {
+        // 客人和房主撞了同一个 id（同一标签页开两个牌桌）时，给客人加后缀区分
+        const pid = m.id === this.id ? `${m.id}-g` : m.id;
         // 老客人回来：按 id 找回原座位
-        let seat = this.seats.findIndex((s) => s.id === m.id && !s.ai);
+        let seat = this.seats.findIndex((s) => s.id === pid && !s.ai);
         if (seat < 0) {
           seat = this.seats.findIndex((s) => s.ai);
           if (seat < 0 && this.seats.length < (this.def?.max ?? 4)) {
-            this.seats.push({ id: m.id, name: '', ai: true, away: false });
+            this.seats.push({ id: pid, name: '', ai: true, away: false });
             seat = this.seats.length - 1;
           }
           if (seat < 0) {
@@ -222,8 +232,8 @@ export class Table {
             return;
           }
         }
-        this.seats[seat] = { id: m.id, name: cleanName(m.name) || `玩家${seat + 1}`, ai: false, away: false };
-        this.conns.set(m.id, c);
+        this.seats[seat] = { id: pid, name: cleanName(m.name) || `玩家${seat + 1}`, ai: false, away: false };
+        this.conns.set(pid, c);
         // 真人刚接手电脑的位置：从这一刻重新计时，别让原来的 AI 定时器替他把这步走掉
         if (this.session?.ask && this.session.ask.seat === seat) this.session.touch();
         this.schedule();
@@ -269,6 +279,8 @@ export class Table {
       }
     });
     c.on('close', () => {
+      // 只收拾「还是这条连接」的座位：客人重连后旧连接才关，
+      // 旧连接不能把新连接从表里删掉，否则房主以后再广播就找不到他
       for (const [id, cc] of this.conns) if (cc === c) {
         const seat = this.seats.findIndex((s) => s.id === id);
         if (seat >= 0) this.seats[seat].away = true;
@@ -393,10 +405,13 @@ export class Table {
       this.rtt = Date.now() - m.t;
       this.emit();
     } else if (m.k === 'bye') {
-      this.error = '房间已满或房间已关闭';
+      this.error = m.why === 'host' ? '房主离开了房间' : '房间已满或房间已关闭';
       this.connected = false;
+      this.gone = true;
+      clearTimeout(this.timer);
+      clearInterval(this.pingTimer);
       const f = (this as any)._joinFail as ((s: string) => void) | undefined;
-      if (f) f('房间已满或房间已关闭');
+      if (f) f(this.error);
       this.emit();
     }
   }
@@ -473,10 +488,19 @@ export class Table {
       try {
         this.send({ k: 'bye' });
       } catch {}
+    } else if (this.mode === 'host') {
+      // 房主解散：先告诉客人房间没了，别让他们傻等重连
+      try {
+        this.bcast({ k: 'bye', why: 'host' });
+      } catch {}
     }
-    try {
-      this.peer?.destroy();
-    } catch {}
+    const p0 = this.peer;
+    // 给 bye 一点时间发出去，立刻 destroy 会把它掐掉，客人只能干等重连
+    setTimeout(() => {
+      try {
+        p0?.destroy();
+      } catch {}
+    }, 600);
     this.peer = null;
     this.conns.clear();
     this.conn = null;
