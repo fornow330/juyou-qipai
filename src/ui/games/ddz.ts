@@ -95,6 +95,9 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
         <button class="btn" data-play>出牌</button>
         ${free ? '' : '<button class="btn ghost" data-pass>不要</button>'}`;
     }
+  } else if (v.phase === 'over' && c.table.mode !== 'guest') {
+    // 结算层点「看牌面」关掉以后，页面上还得有个地方能开下一局，不然只能退房
+    actions = '<button class="btn" data-again>再来一局</button>';
   }
 
   const tip = !ask
@@ -172,6 +175,13 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
     pass.onclick = () => {
       sel = [];
       c.answer([]);
+    };
+  const again0 = el.querySelector('[data-again]') as HTMLElement | null;
+  if (again0)
+    again0.onclick = () => {
+      sel = [];
+      el.querySelectorAll('[data-ddzover]').forEach((n) => n.remove());
+      c.table.restart({ seed: (Date.now() % 100000) + 7, seats: c.table.seats.length, opts: {} });
     };
 
   if (v.phase !== 'over') {

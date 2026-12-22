@@ -101,6 +101,9 @@ export function renderMj(el: HTMLElement, c: Ctx) {
       ${d.canGang ? '<button class="btn ghost" data-claim="gang">杠</button>' : ''}
       ${d.canPeng ? '<button class="btn ghost" data-claim="peng">碰</button>' : ''}
       <button class="btn ghost" data-claim="pass">过</button>`;
+  } else if (v.phase === 'over' && c.table.mode !== 'guest') {
+    // 结算层「看看牌」关掉之后，页面上也要能开下一局
+    actions = '<button class="btn" data-again>再来一局</button>';
   }
 
   const tip = !ask
@@ -174,6 +177,14 @@ export function renderMj(el: HTMLElement, c: Ctx) {
   el.querySelectorAll('[data-claim]').forEach((n) => {
     (n as HTMLElement).onclick = () => c.answer({ a: (n as HTMLElement).dataset.claim });
   });
+  const again0 = el.querySelector('[data-again]') as HTMLElement | null;
+  if (again0)
+    again0.onclick = () => {
+      sel = [];
+      shownOver = false;
+      document.querySelectorAll('[data-mjover]').forEach((n) => n.remove());
+      c.table.restart({ seed: (Date.now() % 100000) + 13, seats: 4, opts: {} });
+    };
 
   if (v.phase !== 'over') {
     // 重开一局后清掉上一局的结算层
