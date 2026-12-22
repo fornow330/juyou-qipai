@@ -82,10 +82,11 @@ export function renderMj(el: HTMLElement, c: Ctx) {
     const gangList: number[] = [];
     const cnt: Record<number, number> = {};
     for (const t of hand) cnt[t] = (cnt[t] || 0) + 1;
-    for (const t of Object.keys(cnt)) if (cnt[+t] === 4) gangList.push(+t);
+    // 牌墙空了不能杠（杠要补一张），按钮也别给
+    for (const t of Object.keys(cnt)) if (cnt[+t] === 4 && v.wall > 0) gangList.push(+t);
     // 补杠：碰过的牌手里还有一张
     const buList = (v.melds[me] || [])
-      .filter((m: any) => m.t === 'peng' && cnt[m.tile] >= 1)
+      .filter((m: any) => m.t === 'peng' && cnt[m.tile] >= 1 && v.wall > 0)
       .map((m: any) => m.tile);
     actions = `
       ${canHu ? '<button class="btn" data-hu>胡</button>' : ''}
@@ -200,6 +201,11 @@ function overlay(c: Ctx, v: any) {
       return `<div class="chatline">${w.from < 0 ? `${win} 自摸` : `${from} 点炮 → ${win}`}${names ? ` · ${names}` : ''} · ${w.points}分</div>`;
     })
     .join('');
+  // 杠分不在上面每条胡牌里，单独列出来，账才对得上
+  const gangLines = (v.ledger || [])
+    .filter((l: any) => /杠/.test(l.why) && l.d > 0)
+    .map((l: any) => `<div class="chatline">${esc(c.table.seats[l.seat]?.name || `座位${l.seat}`)} 杠分 +${l.d}</div>`)
+    .join('');
   document.querySelectorAll('[data-mjover]').forEach((n) => n.remove());
   const div = document.createElement('div');
   div.className = 'overlay';
@@ -207,7 +213,7 @@ function overlay(c: Ctx, v: any) {
   div.innerHTML = `<div class="card2">
     <h2>本局结束</h2>
     <div style="margin:8px 0">${rows}</div>
-    <div style="text-align:left;max-height:30vh;overflow:auto">${wins || '<div class="sub">流局，没人胡</div>'}</div>
+    <div style="text-align:left;max-height:30vh;overflow:auto">${wins || '<div class="sub">流局，没人胡</div>'}${gangLines}</div>
     ${c.table.mode !== 'guest' ? '<div style="height:12px"></div><button class="btn" data-again>再来一局</button>' : '<div class="sub">等房主开下一局</div>'}
     <div style="height:10px"></div>
     <button class="btn ghost sm" data-close>看看牌</button>

@@ -164,7 +164,10 @@ function valid(p: { c: number; t: number }, seat: number) {
 function tipText(c: Ctx, v: any, ask: any, setup: boolean) {
   if (v.phase === 'over') {
     if (v.winner === 2) return `和棋：${v.reason}`;
-    return `${v.winner === c.mySeat ? '你赢了' : '你输了'}（${v.reason}）`;
+    const win = v.winner === c.mySeat;
+    if (v.reason === '夺得军旗') return win ? '你赢了（夺得军旗）' : '你输了（军旗被夺）';
+    if (v.reason === '对方无子可动') return win ? '你赢了（对方无子可动）' : '你输了（无子可动）';
+    return `${win ? '你赢了' : '你输了'}（${v.reason}）`;
   }
   if (setup) return '布阵：点两个自己的棋子可以交换位置，军旗必须在大本营、地雷在底线两排';
   if (!ask) return '等待…';

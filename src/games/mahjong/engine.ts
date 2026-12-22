@@ -45,6 +45,8 @@ export interface MjState {
   scores: number[];
   log: string[];
   gangFlag: boolean; // 刚杠完摸的牌（杠上花）
+  /** 每一笔分的去向，结算面板用它把账说明白（也是自查用） */
+  ledger: { seat: number; d: number; why: string }[];
 }
 
 /* ---------------- 牌型 ---------------- */
@@ -112,6 +114,15 @@ export function isSevenPairs(tiles: number[], meldCount: number): boolean {
 }
 
 /** 胡牌：缺门必须打完，且牌型成立 */
+/** 从手牌里精确拿走 n 张 tile；不够就不动，返回 false（避免 splice(-1,1) 删错牌） */
+function takeN(hand: number[], tile: number, n: number): boolean {
+  const idx: number[] = [];
+  for (let i = 0; i < hand.length && idx.length < n; i++) if (hand[i] === tile) idx.push(i);
+  if (idx.length < n) return false;
+  for (let k = idx.length - 1; k >= 0; k--) hand.splice(idx[k], 1);
+  return true;
+}
+
 export function canHu(hand: number[], melds: Meld[], missing: number, extra?: number): boolean {
   if (missing < 0) return false;
   const all = extra === undefined ? hand.slice() : [...hand, extra];
@@ -277,6 +288,7 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
     drawn: -1,
     out: [false, false, false, false],
     wins: [],
+    ledger: [],
     scores: [0, 0, 0, 0],
     log: [],
     gangFlag: false,
@@ -323,10 +335,15 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
         if (pick.length === 3) break;
       }
       const good = pick.length === 3 && new Set(pick.map(suitOf)).size === 1;
-      const finalPick = good ? pick : aiSwap(st, s);
-      for (const t of finalPick) st.hands[s].splice(st.hands[s].indexOf(t), 1);
-      swapPick[s] = finalPick;
+      swapPick[s] = good ? pick : aiSwap(st, s);
     }
+    // 四个人都选完才一起换：以前选一家就抽走三张，别人看自己的手牌会少三张
+    for (let s = 0; s < 4; s++)
+      for (const t of swapPick[s]) {
+        // 逐张删，indexOf 找不到就跳过（不能 splice(-1,1)，那会删错最后一张）
+        const i = st.hands[s].indexOf(t);
+        if (i >= 0) st.hands[s].splice(i, 1);
+      }
     const taken: number[][] = [[], [], [], []];
     for (let s = 0; s < 4; s++) {
       const to = (s + (st.dir === 0 ? 1 : st.dir === 1 ? 2 : 3)) % 4;
@@ -385,25 +402,26 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
         st.drawn = -1;
         continue;
       }
-      if ((act === 'gang' || act === 'bugang') && typeof ans.t === 'number') {
+      // 杠要从牌墙补一张；牌墙空了就不能杠，否则手牌会凭空少一张
+      const wallOk = st.wall.length > 0;
+      if ((act === 'gang' || act === 'bugang') && typeof ans.t === 'number' && wallOk) {
         const t = ans.t;
         const cnt = hand.filter((x) => x === t).length;
         if (act === 'gang' && cnt === 4 && suitOf(t) !== st.missing[cur]) {
           st.hands[cur] = hand.filter((x) => x !== t);
           st.melds[cur].push({ t: 'angang', tile: t, from: cur });
           log(`${cur}号 暗杠 ${tileName(t)}`);
-          payGang(cur, 2);
+          payGang(cur, 2, '暗杠');
           yield say({ ev: 'gang', seat: cur, tile: t, kind: 'angang' });
           claimed = false;
           st.gangFlag = true;
           continue;
         }
         const m = st.melds[cur].find((x) => x.t === 'peng' && x.tile === t);
-        if (act === 'bugang' && m && cnt >= 1) {
-          st.hands[cur].splice(st.hands[cur].indexOf(t), 1);
+        if (act === 'bugang' && m && cnt >= 1 && takeN(st.hands[cur], t, 1)) {
           m.t = 'gang';
           log(`${cur}号 补杠 ${tileName(t)}`);
-          payGang(cur, 1);
+          payGang(cur, 1, '补杠');
           yield say({ ev: 'gang', seat: cur, tile: t, kind: 'bugang' });
           // 抢杠胡：这一张被胡走，这一杠就不算成立
           let robbed = false;
@@ -442,7 +460,14 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
         }
       }
       if (!st.hands[cur].includes(tile)) tile = st.hands[cur][0];
-      st.hands[cur].splice(st.hands[cur].indexOf(tile), 1);
+      const di = st.hands[cur].indexOf(tile);
+      if (di < 0) {
+        // 手里一张都没有（正常流程不会发生），收局而不是删错牌
+        st.phase = 'over';
+        yield say({ ev: 'over', winner: -1, reason: '牌摸完了，结算' });
+        return;
+      }
+      st.hands[cur].splice(di, 1);
       st.discards[cur].push(tile);
       st.lastDiscard = { seat: cur, tile };
       st.gangFlag = false;
@@ -457,7 +482,7 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
         const hu = canHu(h, st.melds[s], st.missing[s], tile);
         const same = h.filter((x) => x === tile).length;
         const peng = same >= 2 && suitOf(tile) !== st.missing[s];
-        const gang = same >= 3 && suitOf(tile) !== st.missing[s];
+        const gang = same >= 3 && suitOf(tile) !== st.missing[s] && st.wall.length > 0;
         if (hu || peng) cands.push({ seat: s, canHu: hu, canPeng: peng, canGang: gang });
       }
       let done = false;
@@ -476,16 +501,19 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
           claimed = false;
           continue;
         }
-        const gang = answers.find((x) => x.a === 'gang' && cands.find((c) => c.seat === x.seat)!.canGang);
-        if (gang) {
+        const gang = st.wall.length > 0 ? answers.find((x) => x.a === 'gang' && cands.find((c) => c.seat === x.seat)!.canGang) : undefined;
+        if (gang && takeN(st.hands[gang.seat], tile, 3)) {
           const s = gang.seat;
           // 这张被杠走了，牌河里就不该还留着
           st.discards[cur].pop();
-          for (let k = 0; k < 3; k++) st.hands[s].splice(st.hands[s].indexOf(tile), 1);
           st.melds[s].push({ t: 'gang', tile, from: cur });
           st.lastDiscard = null;
           log(`${s}号 直杠 ${tileName(tile)}`);
-          payGang(s, 1);
+          // 直杠按四川规矩：点杠的那一家付 2 分，不是全桌平摊
+          st.scores[cur] -= 2;
+          st.scores[s] += 2;
+          st.ledger.push({ seat: s, d: 2, why: `${cur + 1}号点杠` });
+          st.ledger.push({ seat: cur, d: -2, why: `点杠给${s + 1}号` });
           yield say({ ev: 'gang', seat: s, tile, kind: 'gang' });
           cur = s;
           claimed = false;
@@ -493,13 +521,10 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
           continue;
         }
         const peng = answers.find((x) => x.a === 'peng' && cands.find((c) => c.seat === x.seat)!.canPeng);
-        if (peng) {
+        if (peng && takeN(st.hands[peng.seat], tile, 2)) {
           const s = peng.seat;
           // 被碰走的那张要从牌河拿走，不然同一张牌在牌河和副露里各算一次
           st.discards[cur].pop();
-          for (let k = 0; k < 2; k++) {
-            st.hands[s].splice(st.hands[s].indexOf(tile), 1);
-          }
           st.melds[s].push({ t: 'peng', tile, from: cur });
           st.lastDiscard = null;
           log(`${s}号 碰 ${tileName(tile)}`);
@@ -518,11 +543,13 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
     return;
   }
 
-  function payGang(seat: number, each: number) {
+  function payGang(seat: number, each: number, why: string) {
+    st.ledger.push({ seat, d: each * 3, why });
     for (let s = 0; s < 4; s++) {
       if (s === seat) continue;
       st.scores[s] -= each;
       st.scores[seat] += each;
+      st.ledger.push({ seat: s, d: -each, why: `${why}（付给${seat + 1}号）` });
     }
   }
 
@@ -534,14 +561,18 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
     const info: WinInfo = { seat, from, fan, points, names, tiles: hand.slice() };
     st.wins.push(info);
     if (from < 0) {
+      st.ledger.push({ seat, d: points * 3, why: `自摸 ${names.join('·')}` });
       for (let s = 0; s < 4; s++) {
         if (s === seat) continue;
         st.scores[s] -= points;
         st.scores[seat] += points;
+        st.ledger.push({ seat: s, d: -points, why: `${seat + 1}号自摸` });
       }
     } else {
       st.scores[from] -= points;
       st.scores[seat] += points;
+      st.ledger.push({ seat, d: points, why: `${from + 1}号点炮 ${names.join('·')}` });
+      st.ledger.push({ seat: from, d: -points, why: `点炮给${seat + 1}号` });
     }
     log(`${seat}号 胡牌${from < 0 ? '（自摸）' : `（${from}号点炮）`} ${names.join('·')} ${points}分`);
   }
@@ -576,6 +607,7 @@ export function view(st: MjState, seat: number) {
     out: st.out,
     huN: [0, 1, 2, 3].map((s) => st.wins.filter((w) => w.seat === s).length),
     wins: st.wins,
+    ledger: st.ledger,
     scores: st.scores,
     log: st.log,
     seat,

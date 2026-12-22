@@ -70,6 +70,11 @@ export class Session {
     }
   }
 
+  /** 重置当前问题的计时起点（真人从电脑手里接过座位时用，只影响本机倒计时） */
+  touch(): void {
+    this.at = Date.now();
+  }
+
   /** 回答当前问题（调用方保证是当前问题、且是正确座位） */
   answer(payload: any): void {
     if (!this.ask || this.over) return;

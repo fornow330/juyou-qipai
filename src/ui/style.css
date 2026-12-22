@@ -579,15 +579,27 @@ input.txt::placeholder {
   align-items: flex-end;
   justify-content: center;
   gap: 2px;
-  padding: 2px 0 4px;
+  padding: 2px 3px 4px;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+/* 14 张手牌在 360px 窄屏要能等比缩，不能撑破屏幕 */
+.mj .myrow .tile {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 27px;
+  width: auto;
+  margin: 1px 0;
+  font-size: clamp(9px, 2.9vw, 12px);
+  white-space: nowrap;
 }
 .mj .myrow.tight {
   gap: 1px;
 }
 .mj .myrow.tight .tile {
-  width: 26px;
   height: 36px;
-  font-size: 12px;
+  max-width: 25px;
 }
 .mj .gap {
   width: 10px;

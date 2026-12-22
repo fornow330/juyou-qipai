@@ -224,6 +224,9 @@ export class Table {
         }
         this.seats[seat] = { id: m.id, name: cleanName(m.name) || `玩家${seat + 1}`, ai: false, away: false };
         this.conns.set(m.id, c);
+        // 真人刚接手电脑的位置：从这一刻重新计时，别让原来的 AI 定时器替他把这步走掉
+        if (this.session?.ask && this.session.ask.seat === seat) this.session.touch();
+        this.schedule();
         c.send(
           JSON.stringify({
             k: 'welcome',

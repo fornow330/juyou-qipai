@@ -117,4 +117,36 @@ describe('麻将', () => {
     }
     expect(sawMulti).toBeGreaterThan(5);
   }, 60000);
+
+  it('换三张：四个人都选完才一起换，中途自己的手牌不能少', () => {
+    for (let i = 0; i < 6; i++) {
+      const s = new Session(mahjong, { seed: 700 + i * 11, seats: 4, opts: {} });
+      // 只回答前两家，停在换三张中途
+      let n = 0;
+      while (s.ask && s.ask.t === 'swap' && n++ < 2) {
+        const hand = s.state.hands[s.ask.seat];
+        const bySuit = [0, 1, 2].map((q) => hand.filter((t: number) => Math.floor(t / 9) === q));
+        bySuit.sort((a, b) => b.length - a.length);
+        s.answer(bySuit[0].slice(0, 3));
+        // 谁都没少牌：换的阶段牌全在手上
+        const tot = s.state.hands.reduce((a: number, h: number[]) => a + h.length, 0) + s.state.wall.length;
+        expect(tot).toBe(108);
+      }
+    }
+  }, 30000);
+  it('牌墙摸完之后没人能杠（杠要补一张）', () => {
+    for (let i = 0; i < 10; i++) {
+      const s = new Session(mahjong, { seed: 900 + i * 17, seats: 4, opts: {} });
+      let n = 0;
+      while (s.ask && n++ < 3000) {
+        const a = s.ask;
+        if (a.t === 'claim') {
+          // 牌墙空了不该还有人被告知能杠
+          if (s.state.wall.length === 0) expect(a.d.canGang).toBeFalsy();
+          s.answer({ a: 'pass' });
+        } else s.answer(mahjong.ai(s.state, s.ask));
+      }
+      expect(s.state.phase).toBe('over');
+    }
+  }, 60000);
 });

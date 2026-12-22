@@ -416,6 +416,10 @@ export class App {
     let off: (() => void) | null = null;
     const draw = () => {
       this.seenChat = t.chat.length;
+      // 有新消息重画时，别把正在输入的文字清掉
+      const prev = sheet.querySelector('#chat-in') as HTMLInputElement | null;
+      const keepVal = prev ? prev.value : '';
+      const hadFocus = !!prev && document.activeElement === prev;
       const lines = t.chat
         .slice(-40)
         .map((l) => `<div class="chatline"><b>${esc(l.name)}</b>：${esc(l.text)}</div>`)
@@ -430,6 +434,11 @@ export class App {
         </div>
         <div style="height:14px"></div>
       </div>`;
+      const inp2 = sheet.querySelector('#chat-in') as HTMLInputElement | null;
+      if (inp2 && keepVal) {
+        inp2.value = keepVal;
+        if (hadFocus) inp2.focus();
+      }
       sheet.onclick = (e) => {
         const el = e.target as HTMLElement;
         if (el.dataset?.say) {
@@ -469,7 +478,8 @@ export class App {
       <div class="chatline"><b>四人斗地主</b>：两副 108 张，地主 33 张对三农；同点四张起就是炸弹，五到八张同点的炸弹更大（张数多的压张数少的，同张数比点数）。</div>
       <div class="chatline"><b>象棋</b>：红先黑后，绝杀、困毙判负，三次重复局面或 60 回合无吃子作和。</div>
       <div class="chatline"><b>军棋</b>：25 子暗棋，行营不可被吃；地雷只有工兵能挖，别的棋子碰上去自己死、雷还在；炸弹同归于尽；司令阵亡后军旗亮明；夺得军旗或对方无子可动获胜。</div>
-      <div class="chatline"><b>血流成河·换三张</b>：108 张，换三张（换给下家/对家/上家）→ 定缺 → 碰杠胡。胡牌不退场，接着摸打，一手牌可以多次胡，一炮也能多响，一直打到牌墙摸完。</div>
+      <div class="chatline"><b>血流成河·换三张</b>：108 张，换三张（四人各选 3 张同花色的牌，按 下家/对家/上家 方向一次性换过去）→ 定缺 → 碰杠胡。有缺门的牌必须先打完才能碰/胡。胡牌不退场，接着摸打，一手牌可以多次胡，一炮也能多响，一直打到牌墙摸完。</div>
+      <div class="chatline"><b>杠分</b>：暗杠全桌各付 2 分，补杠各付 1 分，直杠由点杠的那家付 2 分；牌墙摸完就不能杠了。</div>
       <div style="height:10px"></div>
       <button class="btn" data-close>知道了</button>
       <div style="height:10px"></div>
