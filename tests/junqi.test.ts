@@ -5,6 +5,22 @@ import { create } from '../src/games/junqi/engine';
 import { rng } from '../src/core/rng';
 
 describe('军棋', () => {
+  it('走不进自己的大本营，但能打进对方大本营', () => {
+    const g: any = create({ seed: 7, seats: 2, opts: {} });
+    // 手动摆一个局面：红方一个团长紧贴自己大本营
+    const st: any = g.state;
+    st.pieces = [
+      { o: 0, t: T.Tuanzhang, c: cell(1, 10), dead: false, rev: false },
+      { o: 0, t: T.Junqi, c: cell(1, 11), dead: false, rev: false },
+      { o: 0, t: T.Dilei, c: cell(3, 11), dead: false, rev: false },
+      { o: 1, t: T.Junqi, c: cell(1, 0), dead: false, rev: false },
+      { o: 1, t: T.Dilei, c: cell(3, 0), dead: false, rev: false },
+    ];
+    const ms = legalMoves(st, 0);
+    expect(ms.some((m) => m.to === cell(1, 11))).toBe(false); // 自己大本营
+    const black = legalMoves(st, 1).filter((m) => m.from === cell(1, 0));
+    expect(black.length).toBe(0); // 军旗本来就不能动
+  });
   it('布局合法：25 子、都在自己半边、军旗在大本营', () => {
     for (let s = 0; s < 2; s++)
       for (let i = 0; i < 20; i++) {

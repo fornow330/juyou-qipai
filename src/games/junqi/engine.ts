@@ -130,6 +130,7 @@ export interface Piece {
 }
 
 export interface JqState {
+  seed: number;
   pieces: Piece[];
   turn: number;
   last: { from: number; to: number; by: number; text: string } | null;
@@ -191,6 +192,7 @@ function dests(st: JqState, p: Piece): number[] {
     const q = at(st, c);
     if (q && q.o === p.o) return false;
     if (isCamp(c) && q) return false; // 行营只能一人
+    if (hqOf(p.o).includes(c)) return false; // 自己的大本营进不去（进去就出不来了）
     return true;
   };
   // 公路一步
@@ -315,7 +317,11 @@ export function randomSetup(r: Rng, seat: number): { c: number; t: number }[] {
   out.push({ c: flagCell, t: T.Junqi });
   out.push({ c: otherHq, t: T.Dilei });
   const backRows = cells.filter((c) => localRow(cy(c), seat) <= 1 && !used.has(c));
-  const mines = shuffle(r, backRows).slice(0, 2);
+  // 地雷护旗：一颗雷放在军旗正前方（大本营唯一的正面入口），另一颗在底线随机
+  const frontOfFlag = cell(cx(flagCell), seat === 0 ? 10 : 1);
+  const mines = backRows.includes(frontOfFlag)
+    ? [frontOfFlag, ...shuffle(r, backRows.filter((c) => c !== frontOfFlag)).slice(0, 1)]
+    : shuffle(r, backRows).slice(0, 2);
   for (const c of mines) {
     used.add(c);
     out.push({ c, t: T.Dilei });
@@ -364,28 +370,35 @@ function validSetup(list: { c: number; t: number }[], seat: number): boolean {
 /* ---------------- 电脑 ---------------- */
 
 function aiSetup(st: JqState, seat: number): { c: number; t: number }[] {
-  // 用地形做点小安排：军旗随机放一个大本营，地雷守家
-  let s = seat * 7919 + st.pieces.length;
-  const r: Rng = rng(s + 12345);
+  // 种子要跟这一局绑在一起：以前用 pieces.length 算，每局布阵都一模一样，对手背几天就摸透了
+  const r: Rng = rng((st.seed >>> 0) ^ (seat * 2654435761) ^ 0x9e3779b9);
   return randomSetup(r, seat);
 }
 
 function aiMove(st: JqState, seat: number): { from: number; to: number } {
   const ms = legalMoves(st, seat);
   if (!ms.length) return { from: -1, to: -1 };
+  const home0 = seat === 0 ? 11 : 0;
+  const guards = st.pieces.filter((p) => !p.dead && p.o === seat && Math.abs(cy(p.c) - home0) <= 3).length;
   const scored = ms.map((m) => {
     const p = at(st, m.from)!;
     const d = at(st, m.to);
     let v = 0;
     if (d) {
-      // 打未知的敌人：小棋试探，大棋少冒险
-      if (d.t === T.Junqi) v += 1000;
+      // 打未知的敌人：小棋试探，大棋少冒险（没亮明的子不能按真实种类算，不然就是偷看）
+      if (d.rev && d.t === T.Junqi) v += 1000;
       else if (d.rev) v += rank(p.t) < rank(d.t) ? 30 : -20;
       else v += p.t >= 7 ? 12 : 4;
     } else {
       const dir = seat === 0 ? -1 : 1;
       v += (cy(m.to) - cy(m.from)) * dir * 0.6; // 往前压
       if (isCamp(m.to)) v += 3;
+      // 守家：别把大本营附近的人都调空，不然对方一路压到底就夺旗
+      const dFrom = Math.abs(cy(m.from) - home0);
+      const dTo = Math.abs(cy(m.to) - home0);
+      // 只留三四个子看家，剩下的照常往前压，不然两边都不肯出门，整局拖成和棋
+      if (dFrom <= 3 && dTo > 3 && guards <= 3) v -= 9;
+      if (dFrom > 3 && dTo <= 3) v += 4;
     }
     return { m, v };
   });
@@ -397,6 +410,7 @@ function aiMove(st: JqState, seat: number): { from: number; to: number } {
 
 export function create(cfg: GameCfg): { state: JqState; flow: Flow } {
   const st: JqState = {
+    seed: cfg.seed >>> 0,
     pieces: [],
     turn: 0,
     last: null,

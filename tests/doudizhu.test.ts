@@ -12,6 +12,44 @@ export function playAll(def: GameDef, cfg: { seed: number; seats: number; opts?:
 }
 
 describe('斗地主', () => {
+  it('同一个牌号传两次不会变出两张牌', () => {
+    for (const def of [doudizhu3, doudizhu4]) {
+      for (let g = 0; g < 6; g++) {
+        const s = new Session(def, { seed: 900 + g, seats: def.min, opts: {} });
+        let n = 0;
+        while (s.ask && n++ < 2000) {
+          const a = s.ask;
+          if (a.t === 'play' && a.d.free) {
+            const hand: number[] = s.state.hand[a.seat];
+            const before = hand.length;
+            const c = hand[0];
+            s.answer([c, c, c]); // 同一张牌点三次
+            const after: number[] = s.state.hand[a.seat];
+            // 要么打掉 1 张，要么这一手直接结束
+            expect(before - after.length === 1 || s.state.winner === a.seat).toBe(true);
+            if (s.state.last && s.state.last.seat === a.seat) expect(new Set(s.state.last.cards).size).toBe(s.state.last.cards.length);
+            continue;
+          }
+          s.answer(def.ai(s.state, s.ask));
+        }
+      }
+    }
+  }, 60000);
+  it('结算倍数对得上（春天也算进去）', () => {
+    for (const def of [doudizhu3, doudizhu4]) {
+      for (let g = 0; g < 12; g++) {
+        const s = new Session(def, { seed: 950 + g, seats: def.min, opts: {} });
+        let n = 0;
+        while (s.ask && n++ < 3000) s.answer(def.ai(s.state, s.ask));
+        const unit = def.min - 1;
+        const mult: number = s.state.finalMult;
+        for (const r of s.state.result) {
+          expect(Math.abs(r.score)).toBe(r.seat === s.state.landlord ? unit * mult : mult);
+        }
+        expect(s.state.result.reduce((a: number, r: any) => a + r.score, 0)).toBe(0);
+      }
+    }
+  }, 60000);
   it('农民不压队友的牌（只剩一手能走完的除外）', () => {
     for (const def of [doudizhu3, doudizhu4]) {
       for (let g = 0; g < 25; g++) {

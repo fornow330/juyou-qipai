@@ -46,6 +46,62 @@ describe('麻将', () => {
       expect(s.over).toBe(true);
     }
   }, 60000);
+  it('定缺后引擎强制先打缺门（不只靠界面拦）', () => {
+    let checked = 0;
+    for (let i = 0; i < 6; i++) {
+      const s = new Session(mahjong, { seed: 1300 + i * 13, seats: 4, opts: {} });
+      let n = 0;
+      while (s.ask && n++ < 2000) {
+        const a = s.ask;
+        if (a.t === 'turn') {
+          const hand: number[] = s.state.hands[a.seat];
+          const que = s.state.missing[a.seat];
+          const queTile = hand.find((t) => Math.floor(t / 9) === que);
+          const otherTile = hand.find((t) => Math.floor(t / 9) !== que);
+          if (queTile !== undefined && otherTile !== undefined) {
+            const before = s.state.discards[a.seat].length;
+            s.answer({ a: 'discard', t: otherTile }); // 故意违规：打非缺门
+            const played = s.state.discards[a.seat][before];
+            if (played !== undefined) {
+              expect(Math.floor(played / 9)).toBe(que);
+              checked++;
+            }
+            continue;
+          }
+        }
+        s.answer(mahjong.ai(s.state, s.ask));
+      }
+    }
+    expect(checked).toBeGreaterThan(20);
+  }, 60000);
+  it('乱点「碰/杠」不会被当成真能碰，牌数不塌', () => {
+    const total = (st: any) => {
+      let n = st.wall.length;
+      for (let p = 0; p < 4; p++)
+        n += st.hands[p].length + st.melds[p].reduce((a: number, m: any) => a + (m.t === 'peng' ? 3 : 4), 0) + st.discards[p].length;
+      return n;
+    };
+    for (let i = 0; i < 6; i++) {
+      const s = new Session(mahjong, { seed: 1500 + i * 7, seats: 4, opts: {} });
+      let n = 0;
+      while (s.ask && n++ < 3000) {
+        const a = s.ask;
+        if (a.t === 'claim' && !a.d.canPeng && !a.d.canGang) {
+          const meldsBefore = s.state.melds[a.seat].length;
+          const handBefore = s.state.hands[a.seat].length;
+          s.answer({ a: 'peng' }); // 本来不能碰
+          // 不能被当作真碰：副露不增加，手牌最多只是轮到自己摸了一张
+          expect(s.state.melds[a.seat].length).toBe(meldsBefore);
+          expect(s.state.hands[a.seat].length).toBeLessThanOrEqual(handBefore + 1);
+        } else if (a.t === 'claim') {
+          s.answer({ a: 'pass' });
+        } else {
+          s.answer(mahjong.ai(s.state, s.ask));
+        }
+        if (s.state.phase === 'play') expect(total(s.state)).toBe(108);
+      }
+    }
+  }, 60000);
   it('血流成河：胡了不退场，可以多次胡，牌墙摸完才收局', () => {
     let sawMulti = 0;
     for (let i = 0; i < 25; i++) {

@@ -216,11 +216,11 @@ function aiQue(st: MjState, seat: number): number {
   return best;
 }
 
-function aiTurn(st: MjState, seat: number): any {
+function aiTurn(st: MjState, seat: number, canHuNow = false): any {
   const hand = st.hands[seat];
   const missing = st.missing[seat];
   const melds = st.melds[seat];
-  if (st.drawn >= 0 && canHu(hand, melds, missing)) return { a: 'hu' };
+  if (canHuNow && canHu(hand, melds, missing)) return { a: 'hu' };
   // 暗杠 / 补杠
   const c = toCounts(hand);
   for (let t = 0; t < 27; t++) {
@@ -418,9 +418,9 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
             }
           }
           if (robbed) {
-            // 副露退回「碰」，已经收的杠分退回，接着照常摸牌，手牌张数才对得上
-            m.t = 'peng';
-            payGang(cur, -1);
+            // 抢杠胡：这 4 张仍然算一杠摆着（被胡的那张就是杠上的第 4 张）。
+            // 以前退回「碰」再退杠分，全桌会凭空少一张牌（108→107）。
+            log(`${cur}号 的杠被抢了`);
           }
           // 补杠的人在血流成河里继续摸一张
           claimed = false;
@@ -430,6 +430,9 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
       }
       // 出牌
       let tile = typeof ans?.t === 'number' ? ans.t : -1;
+      // 定缺：手上还有缺门的牌就必须先打缺门（不能只靠界面拦）
+      const queLeft = st.hands[cur].filter((x) => suitOf(x) === st.missing[cur]);
+      if (queLeft.length && !queLeft.includes(tile)) tile = queLeft[0];
       if (!st.hands[cur].includes(tile)) {
         let guard = 0;
         while (!st.hands[cur].includes(tile) && guard++ < 5) {
@@ -464,7 +467,8 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
           const a: any = yield ask({ t: 'claim', seat: c.seat, d: { tile, canHu: c.canHu, canPeng: c.canPeng, canGang: c.canGang } });
           answers.push({ seat: c.seat, a: a && a.a ? a.a : 'pass' });
         }
-        const hus = answers.filter((x) => x.a === 'hu');
+        // 只认上面真算出来的候选：乱点「碰/杠」会让 splice(indexOf(-1)) 删掉手里最后一张牌
+        const hus = answers.filter((x) => x.a === 'hu' && cands.find((c) => c.seat === x.seat)!.canHu);
         if (hus.length) {
           // 一炮多响，血流成河里每家都算分，胡了的人继续在局里
           for (const h of hus) win(h.seat, cur, false);
@@ -472,13 +476,14 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
           claimed = false;
           continue;
         }
-        const gang = answers.find((x) => x.a === 'gang');
+        const gang = answers.find((x) => x.a === 'gang' && cands.find((c) => c.seat === x.seat)!.canGang);
         if (gang) {
           const s = gang.seat;
           // 这张被杠走了，牌河里就不该还留着
           st.discards[cur].pop();
           for (let k = 0; k < 3; k++) st.hands[s].splice(st.hands[s].indexOf(tile), 1);
           st.melds[s].push({ t: 'gang', tile, from: cur });
+          st.lastDiscard = null;
           log(`${s}号 直杠 ${tileName(tile)}`);
           payGang(s, 1);
           yield say({ ev: 'gang', seat: s, tile, kind: 'gang' });
@@ -487,7 +492,7 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
           st.gangFlag = true;
           continue;
         }
-        const peng = answers.find((x) => x.a === 'peng');
+        const peng = answers.find((x) => x.a === 'peng' && cands.find((c) => c.seat === x.seat)!.canPeng);
         if (peng) {
           const s = peng.seat;
           // 被碰走的那张要从牌河拿走，不然同一张牌在牌河和副露里各算一次
@@ -496,6 +501,7 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
             st.hands[s].splice(st.hands[s].indexOf(tile), 1);
           }
           st.melds[s].push({ t: 'peng', tile, from: cur });
+          st.lastDiscard = null;
           log(`${s}号 碰 ${tileName(tile)}`);
           yield say({ ev: 'peng', seat: s, tile });
           cur = s;
@@ -587,7 +593,7 @@ export const mahjong: GameDef = {
   ai: (st: MjState, a: Ask) => {
     if (a.t === 'swap') return aiSwap(st, a.seat);
     if (a.t === 'que') return aiQue(st, a.seat);
-    if (a.t === 'turn') return aiTurn(st, a.seat);
+    if (a.t === 'turn') return aiTurn(st, a.seat, !!a.d?.canHu);
     if (a.t === 'claim') return aiClaim(st, a.seat, a.d?.tile);
     return null;
   },

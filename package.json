@@ -1,7 +1,7 @@
 {
   "name": "juyou-qipai",
-  "version": "0.1.0",
-  "description": "",
+  "version": "0.2.0",
+  "description": "聚友棋牌：斗地主 / 四人斗地主 / 军棋 / 象棋 / 血流成河换三张，锁步联机",
   "main": "index.js",
   "scripts": {
     "dev": "vite",
@@ -11,7 +11,7 @@
     "check": "tsc --noEmit"
   },
   "keywords": [],
-  "author": "",
+  "author": "fornow330",
   "license": "ISC",
   "devDependencies": {
     "@types/node": "^26.6.12",

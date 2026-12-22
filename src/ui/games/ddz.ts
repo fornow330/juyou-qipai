@@ -108,7 +108,15 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
   el.innerHTML = `<div class="tablewrap">
     <div class="opps">${oppHtml}</div>
     <div class="center">${bottomHtml}${lastHtml}
-      <div class="logline">倍数 ×${(v.mult ?? 1) * Math.pow(2, v.bombs || 0)}${v.bombs ? `（${v.mult ?? 1} 底 × 炸弹 2^${v.bombs}）` : ''}</div>
+      <div class="logline">倍数 ×${v.phase === 'over' ? (v.finalMult ?? 1) : (v.mult ?? 1) * Math.pow(2, v.bombs || 0)}${
+        v.phase === 'over'
+          ? v.finalMult > (v.mult ?? 1) * Math.pow(2, v.bombs || 0)
+            ? '（春天翻倍）'
+            : ''
+          : v.bombs
+            ? `（${v.mult ?? 1} 底 × 炸弹 2^${v.bombs}）`
+            : ''
+      }</div>
     </div>
     <div class="mine">
       <div class="tip">${tip}</div>

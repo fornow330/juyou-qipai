@@ -238,6 +238,10 @@ export class Table {
       } else if (m.k === 'ans') {
         const a = this.session?.ask;
         if (!a || a.qid !== m.qid) return;
+        // 只认这个连接自己座位上的回答，不然任何客人能替别人出牌
+        let seat = -1;
+        for (const [id, cc] of this.conns) if (cc === c) seat = this.seats.findIndex((x) => x.id === id);
+        if (seat !== a.seat) return;
         this.answer(m.p);
       } else if (m.k === 'chat') {
         const seat = this.seats.findIndex((s) => this.conns.get(s.id) === c);
@@ -299,6 +303,8 @@ export class Table {
         rej(new Error(msg));
       };
       let to: any = null;
+      // 房间满/被关时房主会发 bye，用它把 joinRoom 立刻失败掉
+      (this as any)._joinFail = (msg: string) => fail(msg);
       peer.on('open', () => {
         const c = peer.connect(PREFIX + code, { reliable: true });
         to = setTimeout(() => fail('找不到这个房间，检查房间码和网络'), 12000);
@@ -346,6 +352,7 @@ export class Table {
       if (m.gameId && !this.def) this.def = defById(m.gameId) || this.def;
       const w = (this as any)._welcomed as (() => void) | undefined;
       if (w) w();
+      (this as any)._joinFail = undefined;
       if (m.game) {
         this.def = defById(m.game.gameId) || this.def;
         this.cfg = m.game.cfg;
@@ -373,12 +380,16 @@ export class Table {
     } else if (m.k === 'chat') {
       this.chat.push({ seat: m.seat, name: m.name, text: m.text, at: m.at });
       this.emit();
+    } else if (m.k === 'ping') {
+      this.send({ k: 'pong', t: m.t });
     } else if (m.k === 'pong') {
       this.rtt = Date.now() - m.t;
       this.emit();
     } else if (m.k === 'bye') {
       this.error = '房间已满或房间已关闭';
       this.connected = false;
+      const f = (this as any)._joinFail as ((s: string) => void) | undefined;
+      if (f) f('房间已满或房间已关闭');
       this.emit();
     }
   }

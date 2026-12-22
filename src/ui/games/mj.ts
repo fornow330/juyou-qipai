@@ -54,7 +54,10 @@ export function renderMj(el: HTMLElement, c: Ctx) {
     .join('');
 
   const myMelds = (v.melds[me] || [])
-    .map((m: any) => `<span class="meld">${[0, 1, 2].map(() => tileHtml(m.tile, 'mini')).join('')}${m.t === 'angang' ? tileHtml(m.tile, 'mini') : ''}</span>`)
+    .map((m: any) => {
+      const n = m.t === 'peng' ? 3 : 4; // 杠都是 4 张（暗杠/直杠/补杠）
+      return `<span class="meld">${Array.from({ length: n }, () => tileHtml(m.tile, 'mini')).join('')}</span>`;
+    })
     .join('');
 
   const hand: number[] = v.hand || [];
@@ -126,7 +129,8 @@ export function renderMj(el: HTMLElement, c: Ctx) {
     el2.onclick = () => {
       if (swapQ) {
         if (sel.includes(i)) sel = sel.filter((x) => x !== i);
-        else if (sel.length < 3 && (sel.length === 0 || suitOf(hand[sel[0]]) === suitOf(hand[i]))) sel.push(i);
+        else if (sel.length >= 3) c.toast('只能换 3 张');
+        else if (sel.length === 0 || suitOf(hand[sel[0]]) === suitOf(hand[i])) sel.push(i);
         else c.toast('三张要同一花色');
         renderMj(el, c);
         return;

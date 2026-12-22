@@ -1,6 +1,6 @@
 # 聚友棋牌（juyou-qipai）
 
-朋友各用自己的手机、同一局对联的棋牌合集。联机方式是照 `rich4-renew-app`（大富翁4 重制版）**派对模式**做的：**锁步同步 + 房主星形转发 + PeerJS 点对点**，4 位房间码，没有服务器账号、没有数据库。
+朋友各用自己的手机、开同一局的棋牌合集。联机方式是照 `rich4-renew-app`（大富翁4 重制版）**派对模式**做的：**锁步同步 + 房主星形转发 + PeerJS 点对点**，4 位房间码，没有服务器账号、没有数据库。
 
 在线试玩：https://fornow330.github.io/juyou-qipai/ （GitHub Pages，手机浏览器直接打开）
 
@@ -13,7 +13,7 @@ npm install
 npm run dev        # 本机开发，浏览器开 http://localhost:5173
 npm run build      # 产物在 dist/
 node scripts/inline.mjs   # 额外产出一个单文件 qipai.html（可直接双击打开）
-npm test           # 四套引擎的单测（19 项）
+npm test           # 四套引擎的单测（31 项）
 ```
 
 手机上联机：把 `dist/`（或单文件 `qipai.html`）丢到任意静态托管（GitHub Pages、Netlify、对象存储都行、必须是 https），两个人用同一个网址打开，一个人「创建房间」拿到 4 位码，另一个人首页输入房间码「加入」。

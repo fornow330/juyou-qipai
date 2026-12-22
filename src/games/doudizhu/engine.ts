@@ -313,6 +313,7 @@ export interface DzState {
   result: { seat: number; score: number }[] | null;
   played: number; // 地主出牌次数（判春天）
   farmerPlayed: number;
+  finalMult: number; // 结算倍数（含底分、炸弹、春天）
   log: string[];
 }
 
@@ -405,6 +406,7 @@ export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
     result: null,
     played: 0,
     farmerPlayed: 0,
+    finalMult: 1,
     log: [],
   };
 
@@ -426,6 +428,7 @@ export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
       st.result = null;
       st.played = 0;
       st.farmerPlayed = 0;
+      st.finalMult = 1;
       st.phase = 'bid';
       st.log = [];
       yield say({ ev: 'deal', bottom: st.bottom.length });
@@ -471,7 +474,10 @@ export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
         const last = st.last as DzState['last'];
         const free = !last || last.seat === s;
         const cardsRaw: number[] = yield ask({ t: 'play', seat: s, d: { free, last: last ? { seat: last.seat, cards: last.cards } : null } });
-        const cards = Array.isArray(cardsRaw) ? cardsRaw.filter((c) => st.hand[s].includes(c)) : [];
+        // 去重：同一个牌号传两次会凑出假牌型，apply 又只删掉一张，手牌就对不上了
+        const cards = Array.isArray(cardsRaw)
+          ? [...new Set(cardsRaw.filter((c) => typeof c === 'number'))].filter((c) => st.hand[s].includes(c))
+          : [];
         const pat = cards.length ? detect(cards.map((c) => rank[c])) : null;
         const legal = cards.length ? (st.hand[s].length > 0 && pat && beats(free ? null : st.last!.pat, pat)) : !free;
         if (!legal) {
@@ -504,6 +510,7 @@ export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
       let mult = st.mult * Math.pow(2, st.bombs);
       if (lwin && st.farmerPlayed === 0) mult *= 2; // 春天
       if (!lwin && st.played <= 1) mult *= 2; // 反春天
+      st.finalMult = mult;
       const unit = seats - 1;
       st.result = [];
       for (let s = 0; s < seats; s++) {
@@ -565,6 +572,7 @@ export function view(st: DzState, seat: number) {
     last: st.last ? { seat: st.last.seat, cards: st.last.cards, kind: st.last.pat.k } : null,
     bottom: st.landlord >= 0 ? st.bottom : null,
     mult: st.mult,
+    finalMult: st.finalMult,
     bombs: st.bombs,
     bid: st.bid,
     winner: st.winner,

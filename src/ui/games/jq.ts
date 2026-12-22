@@ -155,8 +155,9 @@ export function renderJq(el: HTMLElement, c: Ctx) {
 }
 
 function valid(p: { c: number; t: number }, seat: number) {
-  if (p.t === 11) return localRow(cy(p.c), seat) <= 1;
-  if (p.t === 12) return hqOf(seat).includes(p.c);
+  if (p.t === 11) return localRow(cy(p.c), seat) <= 1; // 地雷只在底线两排
+  if (p.t === 12) return hqOf(seat).includes(p.c); // 军旗必须在大本营
+  if (isHQ(p.c)) return false; // 大本营只放得下军旗和地雷
   return true;
 }
 
