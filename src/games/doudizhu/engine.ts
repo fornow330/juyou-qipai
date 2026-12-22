@@ -370,6 +370,7 @@ function aiPlay(st: DzState, seat: number): number[] {
 
 function autoPlay(st: DzState, seat: number): number[] {
   const hand = st.hand[seat];
+  if (!hand.length) return []; // 手里已经没牌：绝不能造出 undefined 的「牌」，那会把整局卡死
   const last = st.last && st.last.seat !== seat ? st.last : null;
   if (!last) {
     // 出最小的单张
@@ -471,6 +472,11 @@ export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
       // 出牌
       while (st.winner < 0) {
         const s = st.turn;
+        if (!st.hand[s].length) {
+          // 兜底：这一家已经出完了（比如兜底出牌把最后一张打掉），直接收局
+          st.winner = s;
+          break;
+        }
         const last = st.last as DzState['last'];
         const free = !last || last.seat === s;
         const cardsRaw: number[] = yield ask({ t: 'play', seat: s, d: { free, last: last ? { seat: last.seat, cards: last.cards } : null } });
@@ -484,8 +490,17 @@ export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
           // 不合法（正常不会走到，兜底按过牌/最小单张）
           if (free) {
             const c = autoPlay(st, s);
-            apply(st, s, c);
-            yield say({ ev: 'play', seat: s, cards: c });
+            if (!c.length) {
+              applyPass(st, s);
+              yield say({ ev: 'pass', seat: s });
+            } else {
+              const left2 = apply(st, s, c);
+              yield say({ ev: 'play', seat: s, cards: c });
+              if (left2 === 0) {
+                st.winner = s;
+                break;
+              }
+            }
           } else {
             applyPass(st, s);
             yield say({ ev: 'pass', seat: s });

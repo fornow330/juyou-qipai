@@ -358,6 +358,8 @@ function validSetup(list: { c: number; t: number }[], seat: number): boolean {
     if (!(PIECES as number[]).includes(it.t)) return false;
     if (it.t === T.Dilei && localRow(cy(it.c), seat) > 1) return false;
     if (it.t === T.Junqi && !hqOf(seat).includes(it.c)) return false;
+    // 炸弹不能放前线第一排（电脑布阵一直守着这条，人手摆也不能例外）
+    if (it.t === T.Zhadan && localRow(cy(it.c), seat) === 5) return false;
     // 大本营里的子再也动不了，只允许军旗和地雷
     if (isHQ(it.c) && it.t !== T.Junqi && it.t !== T.Dilei) return false;
     seen.add(it.c);

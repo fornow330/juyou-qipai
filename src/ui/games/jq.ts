@@ -115,10 +115,12 @@ export function renderJq(el: HTMLElement, c: Ctx) {
           const okA = valid(a, c.mySeat),
             okB = valid(b, c.mySeat);
           if (!okA || !okB) {
+            // 先按「换过去之后」的样子取原因，再还原，不然提示说的是换之前的位置
+            const bad = whyBad(!okA ? a : b, c.mySeat);
             const t2 = a.c;
             a.c = b.c;
             b.c = t2;
-            c.toast('这样摆违反规则（军旗在大本营、地雷在底线两排）');
+            c.toast(bad);
           }
           pick = -1;
         }
@@ -133,7 +135,11 @@ export function renderJq(el: HTMLElement, c: Ctx) {
         c.answer({ from, to: i });
         return;
       }
-      if (piece && piece.o === c.mySeat && legalFrom.has(i)) {
+      if (piece && piece.o === c.mySeat) {
+        if (!legalFrom.has(i)) {
+          c.toast('这枚棋子现在动不了');
+          return;
+        }
         sel = sel === i ? -1 : i;
         renderJq(el, c);
         return;
@@ -165,8 +171,17 @@ export function renderJq(el: HTMLElement, c: Ctx) {
 function valid(p: { c: number; t: number }, seat: number) {
   if (p.t === 11) return localRow(cy(p.c), seat) <= 1; // 地雷只在底线两排
   if (p.t === 12) return hqOf(seat).includes(p.c); // 军旗必须在大本营
+  if (p.t === 10 && localRow(cy(p.c), seat) === 5) return false; // 炸弹不能在前线第一排
   if (isHQ(p.c)) return false; // 大本营只放得下军旗和地雷
   return true;
+}
+
+function whyBad(p: { c: number; t: number }, seat: number) {
+  if (p.t === 11) return '地雷只能放最后两排';
+  if (p.t === 12) return '军旗必须放在大本营';
+  if (p.t === 10 && localRow(cy(p.c), seat) === 5) return '炸弹不能放前线第一排';
+  if (isHQ(p.c)) return '大本营只放军旗和地雷';
+  return '这样摆不合规则';
 }
 
 function tipText(c: Ctx, v: any, ask: any, setup: boolean) {

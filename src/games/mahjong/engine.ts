@@ -438,7 +438,7 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
           for (let s = 0; s < 4; s++) {
             if (s === cur) continue;
             if (canHu(st.hands[s], st.melds[s], st.missing[s], t)) {
-              const a: any = yield ask({ t: 'claim', seat: s, d: { tile: t, rob: true, canHu: true, canPeng: false, canGang: false } });
+              const a: any = yield ask({ t: 'claim', seat: s, d: { tile: t, from: cur, rob: true, canHu: true, canPeng: false, canGang: false } });
               if (a && a.a === 'hu') {
                 win(s, cur, false, true, t);
                 robbed = true;
@@ -499,7 +499,7 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
       if (cands.length) {
         const answers: { seat: number; a: string }[] = [];
         for (const c of cands) {
-          const a: any = yield ask({ t: 'claim', seat: c.seat, d: { tile, canHu: c.canHu, canPeng: c.canPeng, canGang: c.canGang } });
+          const a: any = yield ask({ t: 'claim', seat: c.seat, d: { tile, from: cur, canHu: c.canHu, canPeng: c.canPeng, canGang: c.canGang } });
           answers.push({ seat: c.seat, a: a && a.a ? a.a : 'pass' });
         }
         // 只认上面真算出来的候选：乱点「碰/杠」会让 splice(indexOf(-1)) 删掉手里最后一张牌

@@ -35,6 +35,24 @@ describe('斗地主', () => {
       }
     }
   }, 60000);
+  it('手里只剩一张时收到乱答，也不能把整局卡死（桌上不许出现空牌）', () => {
+    // 复现过的问题：兜底出牌把最后一张打掉却没判赢，下一轮这家手里没牌，
+    // 生成出 undefined 的「牌」摆到桌上，三家互相过牌，整局永远走不完
+    for (const def of [doudizhu3, doudizhu4]) {
+      for (let g = 0; g < 20; g++) {
+        const s = new Session(def, { seed: 7700 + g, seats: def.min, opts: {} });
+        let n = 0;
+        while (s.ask && n++ < 4000) {
+          const a = s.ask;
+          s.answer(a.t === 'play' ? [9999] : def.ai(s.state, a));
+        }
+        expect(s.state.phase).toBe('over');
+        if (s.state.last) {
+          for (const c of s.state.last.cards) expect(typeof c).toBe('number');
+        }
+      }
+    }
+  }, 60000);
   it('结算倍数对得上（春天也算进去）', () => {
     for (const def of [doudizhu3, doudizhu4]) {
       for (let g = 0; g < 12; g++) {

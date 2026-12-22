@@ -86,8 +86,11 @@ export function renderXq(el: HTMLElement, c: Ctx) {
         return;
       }
       if (p && colorOf(p) === c.mySeat) {
+        // 点了走不动的子（比如塞了象眼的相）要说话，不然像棋盘坏了
+        const can = legalMoves(board, cell).length > 0;
         xsel = xsel === cell ? -1 : cell;
         renderXq(el, c);
+        if (!can) c.toast('这枚棋子现在走不动');
         return;
       }
       xsel = -1;

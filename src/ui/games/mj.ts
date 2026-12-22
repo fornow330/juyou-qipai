@@ -111,8 +111,8 @@ export function renderMj(el: HTMLElement, c: Ctx) {
         ? '定缺：选一门打完再胡'
         : claimQ
           ? ask.d && ask.d.rob
-            ? `有人补杠 ${ask.d.tile != null ? tileName(ask.d.tile) : '一张牌'}，你可以抢杠胡`
-            : `别人打出 ${ask.d && ask.d.tile != null ? tileName(ask.d.tile) : '一张牌'}，要胡/碰/杠吗？`
+            ? `${esc((ask.d.from != null && c.table.seats[ask.d.from]?.name) || '有人')} 补杠 ${ask.d.tile != null ? tileName(ask.d.tile) : '一张牌'}，你可以抢杠胡`
+            : `${esc((ask.d && ask.d.from != null && c.table.seats[ask.d.from]?.name) || '别人')} 打出 ${ask.d && ask.d.tile != null ? tileName(ask.d.tile) : '一张牌'}，要胡/碰/杠吗？`
           : myTurnQ
           ? `轮到你${drawn >= 0 ? `（摸到 ${tileName(drawn)}）` : ''}`
           : `等 ${esc(c.table.seats[ask.seat]?.name || '')}…`;
@@ -123,7 +123,7 @@ export function renderMj(el: HTMLElement, c: Ctx) {
       <div class="river">${rivers}</div>
       <div class="melds">${myMelds}</div>
       <div class="myrow${tight}">${handHtml}</div>
-      <div class="tip">${tip}${v.missing[me] >= 0 ? ` · 我缺${SUITS[v.missing[me]]}` : ''}${v.lastDiscard ? ` · 上家打 ${tileName(v.lastDiscard.tile)}` : ''} · 牌墙 ${v.wall}</div>
+      <div class="tip">${tip}${v.missing[me] >= 0 ? ` · 我缺${SUITS[v.missing[me]]}` : ''}${v.lastDiscard ? ` · ${esc(c.table.seats[v.lastDiscard.seat]?.name || '')} 打 ${tileName(v.lastDiscard.tile)}` : ''} · 牌墙 ${v.wall}</div>
       <div class="actions">${actions}</div>
     </div>
   </div>`;
