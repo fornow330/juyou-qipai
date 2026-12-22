@@ -248,6 +248,10 @@ export class Table {
         this.say(seat >= 0 ? seat : 0, m.text);
       } else if (m.k === 'ping') {
         c.send(JSON.stringify({ k: 'pong', t: m.t }));
+      } else if (m.k === 'pong') {
+        // 房主也要算延迟：以前只回 pong 不接 pong，房主那边永远是 —
+        this.rtt = Date.now() - m.t;
+        this.emit();
       } else if (m.k === 'bye') {
         // 客人主动退出：座位标成断线，由电脑顶
         for (const [id, cc] of this.conns) {
