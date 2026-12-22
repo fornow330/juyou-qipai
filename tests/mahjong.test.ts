@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Session } from '../src/core/session';
-import { mahjong, canFormWin, canHu, tileName } from '../src/games/mahjong/engine';
+import { mahjong, canFormWin, canHu, fanOf, tileName } from '../src/games/mahjong/engine';
 
 describe('麻将', () => {
   it('胡牌牌型', () => {
@@ -149,4 +149,32 @@ describe('麻将', () => {
       expect(s.state.phase).toBe('over');
     }
   }, 60000);
+});
+
+describe('点炮/抢杠的番要把胡的那张算进去', () => {
+  it('七对点炮：13 张手牌 + 点炮那张，要按七对算番', () => {
+    // 手牌 13 张：0,0 1,1 2,2 3,3 4,4 5,5 6；点炮来的是 6
+    const hand = [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6];
+    const noExtra = fanOf(hand, [], false, false, false);
+    const withExtra = fanOf(hand, [], false, false, false, 6);
+    expect(noExtra.names).not.toContain('七对');
+    expect(withExtra.names).toContain('七对');
+    expect(withExtra.fan).toBeGreaterThan(noExtra.fan);
+  });
+
+  it('根要按四张算：点炮那张凑成第四张也要算根', () => {
+    const melds = [{ t: 'peng' as const, tile: 1, from: 1 }];
+    // 手里三张 0，加上点炮的那张 0 才凑成四张 = 一根
+    const hand = [0, 0, 0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+    const a = fanOf(hand, melds, false, false, false);
+    const b = fanOf(hand, melds, false, false, false, 0);
+    expect(a.names.some((n) => n.startsWith('根'))).toBe(false);
+    expect(b.names.some((n) => n.startsWith('根'))).toBe(true);
+  });
+
+  it('七对不再同时标「平胡」', () => {
+    const hand = [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6];
+    const r = fanOf(hand, [], false, false, false, 6);
+    expect(r.names).not.toContain('平胡');
+  });
 });

@@ -131,15 +131,25 @@ export function canHu(hand: number[], melds: Meld[], missing: number, extra?: nu
   return canFormWin(all, melds.length);
 }
 
-function fanOf(hand: number[], melds: Meld[], selfDraw: boolean, gangFlower: boolean, rob: boolean): { fan: number; names: string[] } {
-  const names: string[] = ['平胡'];
+export function fanOf(
+  hand: number[],
+  melds: Meld[],
+  selfDraw: boolean,
+  gangFlower: boolean,
+  rob: boolean,
+  extra?: number,
+): { fan: number; names: string[] } {
+  // 点炮/抢杠胡的那张牌不在手里，但算番必须带上它：
+  // 以前漏了这张，七对、金钩钓、根 全都会少算，分就跟着算错
+  const winHand = extra === undefined ? hand : [...hand, extra].sort((a, b) => a - b);
+  const names: string[] = [];
   let fan = 1;
   const all = [
-    ...hand,
+    ...winHand,
     ...melds.flatMap((m) => (m.t === 'peng' ? [m.tile, m.tile, m.tile] : [m.tile, m.tile, m.tile, m.tile])),
   ];
   const c = toCounts(all);
-  const seven = isSevenPairs(hand, melds.length);
+  const seven = isSevenPairs(winHand, melds.length);
   const dragon = seven && c.some((x) => x === 4);
   if (dragon) {
     fan += 8;
@@ -147,19 +157,19 @@ function fanOf(hand: number[], melds: Meld[], selfDraw: boolean, gangFlower: boo
   } else if (seven) {
     fan += 4;
     names.push('七对');
+  } else if (isAllTriplets(winHand)) {
+    // 对对胡：手上没有顺子
+    fan += 2;
+    names.push('对对胡');
   } else {
-    // 对对胡：手上没有顺子（简单判断：每个花色里点数的连续关系用完即止）
-    if (isAllTriplets(hand)) {
-      fan += 2;
-      names.push('对对胡');
-    }
+    names.push('平胡');
   }
   const suitsInPlay = new Set(all.map(suitOf));
   if (suitsInPlay.size === 1) {
     fan += 4;
     names.push('清一色');
   }
-  if (hand.length <= 2 && melds.length === 4) {
+  if (winHand.length <= 2 && melds.length === 4) {
     fan += 4;
     names.push('金钩钓');
   }
@@ -430,7 +440,7 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
             if (canHu(st.hands[s], st.melds[s], st.missing[s], t)) {
               const a: any = yield ask({ t: 'claim', seat: s, d: { tile: t, rob: true, canHu: true, canPeng: false, canGang: false } });
               if (a && a.a === 'hu') {
-                win(s, cur, false, true);
+                win(s, cur, false, true, t);
                 robbed = true;
               }
             }
@@ -496,7 +506,7 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
         const hus = answers.filter((x) => x.a === 'hu' && cands.find((c) => c.seat === x.seat)!.canHu);
         if (hus.length) {
           // 一炮多响，血流成河里每家都算分，胡了的人继续在局里
-          for (const h of hus) win(h.seat, cur, false);
+          for (const h of hus) win(h.seat, cur, false, false, tile);
           cur = nextActive(st, cur);
           claimed = false;
           continue;
@@ -553,12 +563,13 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
     }
   }
 
-  function win(seat: number, from: number, gangFlower: boolean, rob = false) {
+  function win(seat: number, from: number, gangFlower: boolean, rob = false, extra?: number) {
     const hand = st.hands[seat];
     const melds = st.melds[seat];
-    const { fan, names } = fanOf(hand, melds, from < 0, gangFlower, rob);
+    const { fan, names } = fanOf(hand, melds, from < 0, gangFlower, rob, extra);
     const points = pointsOf(fan);
-    const info: WinInfo = { seat, from, fan, points, names, tiles: hand.slice() };
+    const tiles = extra === undefined ? hand.slice() : [...hand, extra].sort((a, b) => a - b);
+    const info: WinInfo = { seat, from, fan, points, names, tiles };
     st.wins.push(info);
     if (from < 0) {
       st.ledger.push({ seat, d: points * 3, why: `自摸 ${names.join('·')}` });

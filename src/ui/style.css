@@ -631,9 +631,21 @@ input.txt::placeholder {
   background: #123f31;
   border-radius: 18px 18px 0 0;
   padding: 16px;
-  max-height: 80vh;
+  max-height: 82vh;
   overflow: auto;
   animation: up 0.18s ease-out;
+}
+/* 规则面板内容变长后，「知道了」要一直可见：内容单独滚动，按钮钉在底部 */
+.sheet .inner.rules {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.sheet .inner.rules > .rscroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 @keyframes up {
   from {

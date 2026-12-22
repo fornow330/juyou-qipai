@@ -200,10 +200,33 @@ export class App {
     else if (this.screen === 'room') body = this.room();
     else body = this.game();
 
+    // 整页重建会把输入框内容清掉：先把用户在首页打的名字/房间码记下来，重建后填回去
+    const keep: Record<string, string> = {};
+    for (const id of ['join-code', 'my-name']) {
+      const inp = this.root.querySelector('#' + id) as HTMLInputElement | null;
+      if (inp && inp.value) keep[id] = inp.value;
+    }
+    const focused = document.activeElement && (document.activeElement as HTMLElement).id;
+
     this.root.innerHTML = `
       ${this.screen === 'game' ? '' : `<div class="top"><span class="brand">聚友棋牌</span><span class="spacer"></span><span class="pill">${this.busy ? '连接中…' : '好友局'}</span></div>`}
       <main>${body}</main>
       ${this.toastMsg ? `<div class="toast">${esc(this.toastMsg)}</div>` : ''}`;
+
+    for (const id of Object.keys(keep)) {
+      const inp = this.root.querySelector('#' + id) as HTMLInputElement | null;
+      if (inp) inp.value = keep[id];
+    }
+    if (focused) {
+      const f = this.root.querySelector('#' + focused) as HTMLInputElement | null;
+      if (f) {
+        f.focus();
+        const n = f.value.length;
+        try {
+          f.setSelectionRange(n, n);
+        } catch {}
+      }
+    }
 
     if (this.screen === 'game' && t) {
       const el = this.root.querySelector('#gameroot') as HTMLElement | null;
@@ -477,16 +500,19 @@ export class App {
   openRules() {
     const sheet = document.createElement('div');
     sheet.className = 'sheet';
-    sheet.innerHTML = `<div class="inner">
+    sheet.innerHTML = `<div class="inner rules">
       <h3>规则与联机</h3>
+      <div class="rscroll">
       <p class="sub" style="margin-bottom:10px">同一局的每台手机跑同一份局面，只用同一个随机种子；游戏每问一个问题就编号，轮到谁的手机回答就发出去，别人的手机等到这个编号的回答再继续。房主居中转发并保存全部回答，掉线回来把错过的补给他。</p>
-      <div class="chatline"><b>斗地主</b>：54 张，叫分 1–3，炸弹翻倍，地主对两农。</div>
+      <div class="chatline"><b>斗地主</b>：54 张，叫分 1–3 作底分，出一手炸弹（含王炸）翻一倍，春天（农民一手没出）与反春天（地主只出一手）再各翻一倍；地主对两农。</div>
       <div class="chatline"><b>四人斗地主</b>：两副 108 张，地主 33 张对三农；同点四张起就是炸弹，五到八张同点的炸弹更大（张数多的压张数少的，同张数比点数）。</div>
       <div class="chatline"><b>象棋</b>：红先黑后，绝杀、困毙判负，三次重复局面或 60 回合无吃子作和。</div>
-      <div class="chatline"><b>军棋</b>：25 子暗棋，行营不可被吃；地雷只有工兵能挖，别的棋子碰上去自己死、雷还在；炸弹同归于尽；司令阵亡后军旗亮明；夺得军旗或对方无子可动获胜。</div>
+      <div class="chatline"><b>军棋</b>：25 子暗棋，行营不可被吃；铁路直行任意格，工兵可沿铁路拐弯；地雷只有工兵能挖，别的棋子碰上去自己死、雷还在；炸弹同归于尽；司令阵亡后军旗亮明；夺得军旗或对方无子可动获胜，连续 160 步无战斗判和。</div>
       <div class="chatline"><b>血流成河·换三张</b>：108 张，换三张（四人各选 3 张同花色的牌，按 下家/对家/上家 方向一次性换过去）→ 定缺 → 碰杠胡。有缺门的牌必须先打完才能碰/胡。胡牌不退场，接着摸打，一手牌可以多次胡，一炮也能多响，一直打到牌墙摸完。</div>
+      <div class="chatline"><b>算番</b>：平胡 1 番起，对对胡 +2、七对 +4、龙七对 +8、清一色 +4、金钩钓 +4，每有一组四张算 1 个「根」加 1 番，自摸/杠上花/抢杠胡各 +1；得分 = 2^(番-1)，封顶 32 分，点炮由放炮那家付，自摸三家各付。</div>
       <div class="chatline"><b>计时</b>：联机时轮到谁 40 秒不操作，就由电脑按最保守的一步替他走（叫分兜底 1 分、出牌兜底最小单张、棋类走第一个合法着法）。</div>
       <div class="chatline"><b>杠分</b>：暗杠全桌各付 2 分，补杠各付 1 分，直杠由点杠的那家付 2 分；牌墙摸完就不能杠了。</div>
+      </div>
       <div style="height:10px"></div>
       <button class="btn" data-close>知道了</button>
       <div style="height:10px"></div>

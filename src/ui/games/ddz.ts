@@ -11,11 +11,13 @@ function cardHtml(c: number, v: any, extra = '') {
   const r = v.rank[c];
   const s = v.suit[c];
   const on = sel.includes(c) ? 'sel' : '';
+  // 只有自己手里的牌才带 data-cid：桌上的牌点了不该被算进「我选的牌」
+  const cid = extra ? '' : ` data-cid="${c}"`;
   if (r >= 16) {
-    return `<div class="card joker ${on} ${extra}" data-cid="${c}"><div class="r">${r === 17 ? '大' : '小'}王</div><div class="big">${r === 17 ? '🃏' : '🃏'}</div></div>`;
+    return `<div class="card joker ${on} ${extra}"${cid}><div class="r">${r === 17 ? '大' : '小'}王</div><div class="big">🃏</div></div>`;
   }
   const red = s === 1 || s === 3;
-  return `<div class="card ${red ? 'red' : ''} ${on} ${extra}" data-cid="${c}">
+  return `<div class="card ${red ? 'red' : ''} ${on} ${extra}"${cid}>
     <div class="r">${RANK_TXT[r]}</div><div class="s">${SUIT_TXT[s]}</div><div class="big">${SUIT_TXT[s]}</div></div>`;
 }
 
@@ -23,6 +25,8 @@ function nameOf(c: Ctx, seat: number) {
   const s = c.table.seats[seat];
   return s ? s.name : `座位${seat}`;
 }
+
+const lwinSpring = (v: any) => v.result && v.result.some((r: any) => r.seat === v.landlord && r.score > 0);
 
 export function renderDdz(el: HTMLElement, c: Ctx) {
   const v = c.view;
@@ -111,7 +115,9 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
       <div class="logline">倍数 ×${v.phase === 'over' ? (v.finalMult ?? 1) : (v.mult ?? 1) * Math.pow(2, v.bombs || 0)}${
         v.phase === 'over'
           ? v.finalMult > (v.mult ?? 1) * Math.pow(2, v.bombs || 0)
-            ? '（春天翻倍）'
+            ? lwinSpring(v)
+              ? '（春天翻倍）'
+              : '（反春天翻倍）'
             : ''
           : v.bombs
             ? `（${v.mult ?? 1} 底 × 炸弹 2^${v.bombs}）`
@@ -190,7 +196,11 @@ function overlay(el: HTMLElement, c: Ctx, v: any) {
   div.className = 'overlay';
   div.dataset.ddzover = '1';
   div.innerHTML = `<div class="card2">
-    <h2>${v.result.some((r: any) => r.seat === c.mySeat && r.score > 0) ? '你赢了' : '本局结束'}</h2>
+    <h2>${(() => {
+      const mine = v.result.find((r: any) => r.seat === c.mySeat);
+      if (!mine) return '本局结束';
+      return mine.score > 0 ? '你赢了' : mine.score < 0 ? '你输了' : '本局结束';
+    })()}</h2>
     <div>${v.winner >= 0 ? `${esc(c.table.seats[v.winner]?.name || '')} 先出完` : ''}</div>
     <div style="margin:10px 0">${rows}</div>
     ${canAgain ? '<button class="btn" data-again>再来一局</button>' : '<div class="sub">等房主开下一局</div>'}

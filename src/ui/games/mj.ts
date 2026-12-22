@@ -110,7 +110,9 @@ export function renderMj(el: HTMLElement, c: Ctx) {
       : queQ
         ? '定缺：选一门打完再胡'
         : claimQ
-          ? `别人打出 ${ask.d && ask.d.tile != null ? tileName(ask.d.tile) : '一张牌'}，要胡/碰/杠吗？`
+          ? ask.d && ask.d.rob
+            ? `有人补杠 ${ask.d.tile != null ? tileName(ask.d.tile) : '一张牌'}，你可以抢杠胡`
+            : `别人打出 ${ask.d && ask.d.tile != null ? tileName(ask.d.tile) : '一张牌'}，要胡/碰/杠吗？`
           : myTurnQ
           ? `轮到你${drawn >= 0 ? `（摸到 ${tileName(drawn)}）` : ''}`
           : `等 ${esc(c.table.seats[ask.seat]?.name || '')}…`;
