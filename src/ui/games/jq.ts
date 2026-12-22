@@ -17,6 +17,7 @@ import { rng } from '../../core/rng';
 
 let layout: { c: number; t: number }[] | null = null;
 let layFor = -1;
+let layQid = -1;
 let pick = -1;
 let sel = -1;
 let lastQid = -1;
@@ -30,6 +31,11 @@ export function renderJq(el: HTMLElement, c: Ctx) {
   }
   const setup = !!ask && ask.t === 'setup' && ask.seat === c.mySeat;
   if (setup) {
+    // 换了一局（问题编号变了）就重新随机，不要沿用上一局的布阵
+    if (ask && ask.qid !== layQid) {
+      layQid = ask.qid;
+      layout = null;
+    }
     if (!layout || layFor !== c.mySeat) {
       layout = randomSetup(rng(Date.now() & 0xffff), c.mySeat);
       layFor = c.mySeat;

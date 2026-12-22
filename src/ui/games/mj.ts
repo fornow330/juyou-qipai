@@ -72,7 +72,7 @@ export function renderMj(el: HTMLElement, c: Ctx) {
     actions = `<button class="btn" data-swap ${sel.length === 3 ? '' : 'disabled'}>换这三张</button>`;
   } else if (queQ) {
     actions = [0, 1, 2]
-      .map((s) => `<button class="btn ${sel[0] === s ? '' : 'ghost'}" data-que="${s}">缺${SUITS[s]}（${hand.filter((t) => suitOf(t) === s).length}张）</button>`)
+      .map((s) => `<button class="btn" data-que="${s}">缺${SUITS[s]}（${hand.filter((t) => suitOf(t) === s).length}张）</button>`)
       .join('');
   } else if (myTurnQ) {
     const canHu = ask.d?.canHu;
@@ -80,9 +80,14 @@ export function renderMj(el: HTMLElement, c: Ctx) {
     const cnt: Record<number, number> = {};
     for (const t of hand) cnt[t] = (cnt[t] || 0) + 1;
     for (const t of Object.keys(cnt)) if (cnt[+t] === 4) gangList.push(+t);
+    // 补杠：碰过的牌手里还有一张
+    const buList = (v.melds[me] || [])
+      .filter((m: any) => m.t === 'peng' && cnt[m.tile] >= 1)
+      .map((m: any) => m.tile);
     actions = `
       ${canHu ? '<button class="btn" data-hu>胡</button>' : ''}
-      ${gangList.map((t) => `<button class="btn ghost" data-gang="${t}">杠 ${tileName(t)}</button>`).join('')}
+      ${gangList.map((t) => `<button class="btn ghost" data-gang="${t}">暗杠 ${tileName(t)}</button>`).join('')}
+      ${buList.map((t: number) => `<button class="btn ghost" data-bugang="${t}">补杠 ${tileName(t)}</button>`).join('')}
       <span class="logline">点一张牌打出去</span>`;
   } else if (claimQ) {
     const d = ask.d || {};
@@ -127,6 +132,11 @@ export function renderMj(el: HTMLElement, c: Ctx) {
         return;
       }
       if (myTurnQ) {
+        const que = v.missing[me];
+        if (que >= 0 && suitOf(t) !== que && hand.some((x) => suitOf(x) === que)) {
+          c.toast(`定缺后要先打完${SUITS[que]}`);
+          return;
+        }
         c.answer({ a: 'discard', t });
         return;
       }
@@ -147,6 +157,9 @@ export function renderMj(el: HTMLElement, c: Ctx) {
   if (hu) hu.onclick = () => c.answer({ a: 'hu' });
   el.querySelectorAll('[data-gang]').forEach((n) => {
     (n as HTMLElement).onclick = () => c.answer({ a: 'gang', t: Number((n as HTMLElement).dataset.gang) });
+  });
+  el.querySelectorAll('[data-bugang]').forEach((n) => {
+    (n as HTMLElement).onclick = () => c.answer({ a: 'bugang', t: Number((n as HTMLElement).dataset.bugang) });
   });
   el.querySelectorAll('[data-claim]').forEach((n) => {
     (n as HTMLElement).onclick = () => c.answer({ a: (n as HTMLElement).dataset.claim });

@@ -128,6 +128,8 @@ export class Table {
   answer(p: any) {
     const a = this.session?.ask;
     if (!a) return;
+    // 客人只能回答自己座位的问题，免得答错一步把整局带歪
+    if (this.mode === 'guest' && a.seat !== this.mySeat) return;
     this.session!.answer(p);
     this.log = this.session!.log.slice();
     if (this.mode === 'host') this.bcast({ k: 'ans', qid: a.qid, p });
@@ -179,8 +181,12 @@ export class Table {
         res();
       });
       peer.on('error', (e: any) => {
+        if (this.peer) return;
+        try {
+          peer.destroy();
+        } catch {}
         if (e?.type === 'unavailable-id') rej(new Error('这个房间码有人用了，换一个'));
-        else if (!this.peer) rej(new Error('连不上联机服务器，检查网络'));
+        else rej(new Error('连不上联机服务器，检查网络'));
       });
       peer.on('connection', (c) => this.onJoin(c));
       peer.on('disconnected', () => peer.reconnect());

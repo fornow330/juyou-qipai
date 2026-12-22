@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { START, allLegal, inCheck, kingsFacing, xiangqi, bestMove, orderMoves, idx } from '../src/games/xiangqi/engine';
+import { START, allLegal, inCheck, kingsFacing, xiangqi, bestMove, orderMoves, idx, pickMove } from '../src/games/xiangqi/engine';
 import { Session } from '../src/core/session';
 
 describe('象棋', () => {
@@ -46,6 +46,18 @@ describe('象棋', () => {
     const mv = bestMove(b, 0, 3)!;
     expect(mv[1]).toBe(idx(4, 2));
   });
+  it('AI 不会在两步之间来回打转（不再几乎每局三次重复和棋）', () => {
+    let repeatEnd = 0;
+    const total = 8;
+    for (let i = 0; i < total; i++) {
+      const s = new Session(xiangqi, { seed: 400 + i, seats: 2, opts: {} });
+      let n = 0;
+      while (s.ask && n++ < 600) s.answer(pickMove(s.state, 2) || orderMoves(s.state.board, s.state.turn)[0]);
+      expect(s.over).toBe(true);
+      if (s.state.reason === '三次重复局面') repeatEnd++;
+    }
+    expect(repeatEnd).toBeLessThan(total);
+  }, 180000);
   it('将不能走出九宫', () => {
     const b = START.slice();
     const moves = allLegal(b, 0).filter(([f]) => f === idx(4, 9));

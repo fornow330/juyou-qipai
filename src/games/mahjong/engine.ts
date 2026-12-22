@@ -348,6 +348,12 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
     st.phase = 'play';
     yield say({ ev: 'queued', missing: st.missing.slice() });
 
+    // 天胡：庄家起手 14 张就成牌，按自摸算（原来只有摸到牌才算，起手成牌点不了胡）
+    if (canHu(st.hands[st.dealer], st.melds[st.dealer], st.missing[st.dealer])) {
+      const a: any = yield ask({ t: 'turn', seat: st.dealer, d: { drawn: -1, canHu: true, first: true } });
+      if (a && a.a === 'hu') win(st.dealer, -1, false);
+    }
+
     // 摸打（庄家起手 14 张，先打一张，不摸牌）
     // 血流成河：胡牌不退场，接着摸打，可以多次胡，一直打到牌墙摸完
     let cur = st.dealer;
@@ -355,6 +361,7 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
     while (st.wall.length > 0) {
       if (!claimed) {
         const t = st.wall.pop()!;
+        st.lastDiscard = null;
         st.hands[cur].push(t);
         st.hands[cur].sort((a, b) => a - b);
         st.drawn = t;
@@ -468,6 +475,8 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
         const gang = answers.find((x) => x.a === 'gang');
         if (gang) {
           const s = gang.seat;
+          // 这张被杠走了，牌河里就不该还留着
+          st.discards[cur].pop();
           for (let k = 0; k < 3; k++) st.hands[s].splice(st.hands[s].indexOf(tile), 1);
           st.melds[s].push({ t: 'gang', tile, from: cur });
           log(`${s}号 直杠 ${tileName(tile)}`);
@@ -481,6 +490,8 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
         const peng = answers.find((x) => x.a === 'peng');
         if (peng) {
           const s = peng.seat;
+          // 被碰走的那张要从牌河拿走，不然同一张牌在牌河和副露里各算一次
+          st.discards[cur].pop();
           for (let k = 0; k < 2; k++) {
             st.hands[s].splice(st.hands[s].indexOf(tile), 1);
           }

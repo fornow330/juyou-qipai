@@ -12,6 +12,27 @@ export function playAll(def: GameDef, cfg: { seed: number; seats: number; opts?:
 }
 
 describe('斗地主', () => {
+  it('农民不压队友的牌（只剩一手能走完的除外）', () => {
+    for (const def of [doudizhu3, doudizhu4]) {
+      for (let g = 0; g < 25; g++) {
+        const s = new Session(def, { seed: 600 + g, seats: def.min, opts: {} });
+        let n = 0;
+        while (s.ask && n++ < 3000) {
+          const a = s.ask;
+          const st: any = s.state;
+          if (a.t === 'play' && !a.d.free && st.last && st.last.seat !== a.seat) {
+            const both = st.landlord !== a.seat && st.landlord !== st.last.seat;
+            const p = def.ai(st, a);
+            if (both && Array.isArray(p) && p.length) {
+              // 唯一例外：这一手正好把手牌走空，能直接赢
+              expect(p.length).toBe(st.hand[a.seat].length);
+            }
+          }
+          s.answer(def.ai(st, s.ask));
+        }
+      }
+    }
+  }, 60000);
   it('牌型识别', () => {
     expect(detect([3])!.k).toBe('single');
     expect(detect([3, 3])!.k).toBe('pair');

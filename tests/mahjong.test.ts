@@ -26,6 +26,26 @@ describe('麻将', () => {
       expect(sum).toBe(0);
     }
   }, 60000);
+  it('牌数守恒：碰、杠、胡之后全桌还是 108 张', () => {
+    const total = (st: any) => {
+      let n = st.wall.length;
+      for (let p = 0; p < 4; p++) {
+        n += st.hands[p].length;
+        n += st.melds[p].reduce((a: number, m: any) => a + (m.t === 'peng' ? 3 : 4), 0);
+        n += st.discards[p].length;
+      }
+      return n;
+    };
+    for (let i = 0; i < 15; i++) {
+      const s = new Session(mahjong, { seed: 800 + i * 11, seats: 4, opts: {} });
+      let n = 0;
+      while (s.ask && n++ < 3000) {
+        if (s.state.phase === 'play') expect(total(s.state)).toBe(108);
+        s.answer(mahjong.ai(s.state, s.ask));
+      }
+      expect(s.over).toBe(true);
+    }
+  }, 60000);
   it('血流成河：胡了不退场，可以多次胡，牌墙摸完才收局', () => {
     let sawMulti = 0;
     for (let i = 0; i < 25; i++) {

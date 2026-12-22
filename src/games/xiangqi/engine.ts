@@ -372,6 +372,35 @@ export function bestMove(b: number[], col: number, depth = 3): [number, number] 
   return best;
 }
 
+/** 挑一步：先按搜索找最好的，但如果这一步会把局面走回老样子（重复局面判和），
+ *  就换成不重复的走法里最好的那一步——AI 原来会在两个格子之间来回晃，几乎每局都和棋。 */
+export function pickMove(st: XqState, depth = 3): [number, number] | null {
+  const col = st.turn;
+  const first = bestMove(st.board, col, depth);
+  if (!first) return null;
+  const bb = st.board.slice();
+  const repAfter = (f: number, t: number) => {
+    const cap = mk(bb, f, t);
+    const r = st.reps[keyOf(bb, 1 - col)] || 0;
+    umk(bb, f, t, cap);
+    return r;
+  };
+  if (repAfter(first[0], first[1]) === 0) return first;
+  let alt: [number, number] | null = null;
+  let bs = -Infinity;
+  for (const [f, t] of orderMoves(st.board, col)) {
+    if (repAfter(f, t) > 0) continue;
+    const cap = mk(bb, f, t);
+    const v = -search(bb, 1 - col, 1, -Infinity, Infinity);
+    umk(bb, f, t, cap);
+    if (v > bs) {
+      bs = v;
+      alt = [f, t];
+    }
+  }
+  return alt || first;
+}
+
 export interface XqState {
   board: number[];
   turn: number;
@@ -481,12 +510,6 @@ export const xiangqi: GameDef = {
   desc: '红先黑后，绝杀或困毙获胜',
   create,
   view,
-  ai: (st: XqState, a: Ask) => {
-    const m = bestMove(st.board, a.seat, 3);
-    return m ? m : [-1, -1];
-  },
-  auto: (st: XqState, a: Ask) => {
-    const m = bestMove(st.board, a.seat, 2) || orderMoves(st.board, a.seat)[0];
-    return m || [-1, -1];
-  },
+  ai: (st: XqState, a: Ask) => pickMove(st, 3) || [-1, -1],
+  auto: (st: XqState, a: Ask) => pickMove(st, 2) || orderMoves(st.board, a.seat)[0] || [-1, -1],
 };

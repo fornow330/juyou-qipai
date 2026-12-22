@@ -356,10 +356,10 @@ function aiPlay(st: DzState, seat: number): number[] {
   const oppLeft = st.hand[last.seat].length;
   const finish = ok.find((m) => m.cards.length === hand.length);
   if (finish) return finish.cards;
+  // 队友打出牌，农民不顶，让他走（原条件写反了，剩牌少时反而去压队友）
+  const sameSide = st.landlord !== seat && st.landlord !== last.seat;
+  if (sameSide) return [];
   if (safe.length) {
-    // 队友不计较：农民之间不互相压
-    const sameSide = st.landlord !== seat && st.landlord !== last.seat;
-    if (sameSide && oppLeft > 2) return [];
     safe.sort((a, b) => a.pat.main - b.pat.main || a.pat.n - b.pat.n);
     return safe[0].cards;
   }
