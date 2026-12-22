@@ -1,0 +1,577 @@
+import { rng, shuffle, type Rng } from '../../core/rng';
+import type { Ask } from '../../core/flow';
+import type { GameCfg, GameDef } from '../../core/session';
+import { ask, say, type Flow } from '../../core/flow';
+
+/* ============ 牌 ============ */
+// 3..10 = 3..10，J=11 Q=12 K=13 A=14 2=15 小王=16 大王=17
+export function makeDeck(decks: number) {
+  const rank: number[] = [];
+  const suit: number[] = [];
+  let id = 0;
+  for (let d = 0; d < decks; d++) {
+    for (let r = 3; r <= 15; r++)
+      for (let s = 0; s < 4; s++) {
+        rank[id] = r;
+        suit[id] = s;
+        id++;
+      }
+    rank[id] = 16;
+    suit[id] = 4;
+    id++;
+    rank[id] = 17;
+    suit[id] = 4;
+    id++;
+  }
+  return { rank, suit };
+}
+
+export const RANK_TXT = ['', '', '', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A', '2', '小王', '大王'];
+export const SUIT_TXT = ['♠', '♥', '♣', '♦', ''];
+
+/* ============ 牌型 ============ */
+export type PatKind =
+  | 'single'
+  | 'pair'
+  | 'trio'
+  | 'trio1'
+  | 'trio2'
+  | 'straight'
+  | 'pairseq'
+  | 'plane'
+  | 'plane1'
+  | 'plane2'
+  | 'four1'
+  | 'four2'
+  | 'bomb'
+  | 'rocket';
+
+export interface Pat {
+  k: PatKind;
+  main: number;
+  /** 连的张数（顺子/连对/飞机的组数），单张组为 1 */
+  len: number;
+  /** 总张数 */
+  n: number;
+}
+
+const KIND_TXT: Record<PatKind, string> = {
+  single: '单张',
+  pair: '对子',
+  trio: '三张',
+  trio1: '三带一',
+  trio2: '三带二',
+  straight: '顺子',
+  pairseq: '连对',
+  plane: '飞机',
+  plane1: '飞机带单',
+  plane2: '飞机带对',
+  four1: '四带二',
+  four2: '四带两对',
+  bomb: '炸弹',
+  rocket: '王炸',
+};
+export const kindTxt = (k: PatKind) => KIND_TXT[k];
+
+function isSeq(ks: number[]): boolean {
+  if (ks.length < 2) return true;
+  if (ks[ks.length - 1] > 14) return false;
+  for (let i = 1; i < ks.length; i++) if (ks[i] !== ks[i - 1] + 1) return false;
+  return true;
+}
+
+/** 判断一手牌是什么牌型（不合法返回 null） */
+export function detect(ranks: number[]): Pat | null {
+  const n = ranks.length;
+  if (!n) return null;
+  const c = new Map<number, number>();
+  for (const r of ranks) c.set(r, (c.get(r) || 0) + 1);
+  const ks = [...c.keys()].sort((a, b) => a - b);
+  const cnt = (r: number) => c.get(r) || 0;
+
+  // 王炸：一小一大（一副牌）或四张王（两副牌）。两张同样的王不算。
+  if (n === 2 && cnt(16) === 1 && cnt(17) === 1) return { k: 'rocket', main: 17, len: 1, n };
+  if (n === 4 && cnt(16) === 2 && cnt(17) === 2) return { k: 'rocket', main: 17, len: 1, n };
+
+  if (ks.length === 1) {
+    const m = cnt(ks[0]);
+    if (m === 1) return { k: 'single', main: ks[0], len: 1, n };
+    if (m === 2) return { k: 'pair', main: ks[0], len: 1, n };
+    if (m === 3) return { k: 'trio', main: ks[0], len: 1, n };
+    return { k: 'bomb', main: ks[0], len: 1, n };
+  }
+
+  // 三张 / 飞机 及其带牌
+  const triples = ks.filter((r) => cnt(r) === 3);
+  if (triples.length >= 1) {
+    // 取最长连续三张段（从 triples 里找连续）
+    for (let i = 0; i < triples.length; i++) {
+      let j = i;
+      while (j + 1 < triples.length && triples[j + 1] === triples[j] + 1 && triples[j] < 14) j++;
+      const run = triples.slice(i, j + 1);
+      if (run[run.length - 1] > 14) continue;
+      const k = run.length;
+      const base = 3 * k;
+      const rest = n - base;
+      const runSet = new Set(run);
+      const others = ks.filter((r) => !runSet.has(r));
+      const otherCards = others.reduce((s, r) => s + cnt(r), 0);
+      if (otherCards !== rest) continue;
+      if (k === 1) {
+        if (rest === 0) return { k: 'trio', main: run[0], len: 1, n };
+        if (rest === 1) return { k: 'trio1', main: run[0], len: 1, n };
+        if (rest === 2 && others.length === 1 && cnt(others[0]) === 2) return { k: 'trio2', main: run[0], len: 1, n };
+      } else {
+        if (rest === 0) return { k: 'plane', main: run[0], len: k, n };
+        if (rest === k && others.every((r) => cnt(r) === 1)) return { k: 'plane1', main: run[0], len: k, n };
+        if (rest === 2 * k && others.length === k && others.every((r) => cnt(r) === 2))
+          return { k: 'plane2', main: run[0], len: k, n };
+      }
+    }
+  }
+
+  // 四带二
+  const fours = ks.filter((r) => cnt(r) === 4);
+  for (const f of fours) {
+    const rest = n - 4;
+    const others = ks.filter((r) => r !== f);
+    if (rest === 2 && others.length === 2 && others.every((r) => cnt(r) === 1)) return { k: 'four1', main: f, len: 1, n };
+    if (rest === 4 && others.length === 2 && others.every((r) => cnt(r) === 2)) return { k: 'four2', main: f, len: 1, n };
+  }
+
+  // 顺子 / 连对
+  if (ks.every((r) => cnt(r) === 1) && n >= 5 && isSeq(ks)) return { k: 'straight', main: ks[0], len: n, n };
+  if (ks.every((r) => cnt(r) === 2) && n >= 6 && ks.length >= 3 && isSeq(ks))
+    return { k: 'pairseq', main: ks[0], len: ks.length, n };
+  return null;
+}
+
+/** b 能不能压过 a（a 为空表示自由出牌） */
+export function beats(a: Pat | null, b: Pat): boolean {
+  if (b.k === 'rocket') return true;
+  if (!a) return true;
+  if (a.k === 'rocket') return false;
+  if (b.k === 'bomb' && a.k !== 'bomb') return true;
+  if (a.k === 'bomb' && b.k !== 'bomb') return false;
+  return a.k === b.k && a.len === b.len && a.n === b.n && b.main > a.main;
+}
+
+/* ============ 走子生成 ============ */
+export interface Move {
+  cards: number[];
+  pat: Pat;
+}
+
+export function genMoves(hand: number[], rank: number[]): Move[] {
+  const by = new Map<number, number[]>();
+  for (const c of hand) {
+    const r = rank[c];
+    if (!by.has(r)) by.set(r, []);
+    by.get(r)!.push(c);
+  }
+  const ranks = [...by.keys()].sort((a, b) => a - b);
+  const out: Move[] = [];
+  const push = (cards: number[]) => {
+    const p = detect(cards.map((c) => rank[c]));
+    if (p) out.push({ cards, pat: p });
+  };
+  const ids = (r: number) => by.get(r) || [];
+
+  for (const r of ranks) {
+    const a = ids(r);
+    push([a[0]]);
+    if (a.length >= 2) push(a.slice(0, 2));
+    if (a.length >= 3) push(a.slice(0, 3));
+    if (a.length >= 4) push(a.slice(0, 4));
+  }
+  // 三带
+  for (const r of ranks) {
+    const a = ids(r);
+    if (a.length < 3) continue;
+    const rest = ranks.filter((x) => x !== r);
+    for (const s of rest) {
+      push([...a.slice(0, 3), ids(s)[0]]);
+      const b = ids(s);
+      if (b.length >= 2) push([...a.slice(0, 3), ...b.slice(0, 2)]);
+    }
+  }
+  // 顺子
+  for (let s = 3; s <= 10; s++) {
+    for (let len = 5; s + len - 1 <= 14; len++) {
+      const seg: number[] = [];
+      let ok = true;
+      for (let i = 0; i < len; i++) {
+        const r = s + i;
+        if (!by.has(r)) {
+          ok = false;
+          break;
+        }
+        seg.push(ids(r)[0]);
+      }
+      if (ok) push(seg);
+    }
+  }
+  // 连对
+  for (let s = 3; s <= 12; s++) {
+    for (let len = 3; s + len - 1 <= 14; len++) {
+      const seg: number[] = [];
+      let ok = true;
+      for (let i = 0; i < len; i++) {
+        const r = s + i;
+        if (ids(r).length < 2) {
+          ok = false;
+          break;
+        }
+        seg.push(...ids(r).slice(0, 2));
+      }
+      if (ok) push(seg);
+    }
+  }
+  // 飞机
+  for (let s = 3; s <= 13; s++) {
+    for (let len = 2; s + len - 1 <= 14; len++) {
+      const base: number[] = [];
+      let ok = true;
+      for (let i = 0; i < len; i++) {
+        const r = s + i;
+        if (ids(r).length < 3) {
+          ok = false;
+          break;
+        }
+        base.push(...ids(r).slice(0, 3));
+      }
+      if (!ok) break;
+      push(base);
+      const rest = ranks.filter((r) => r < s || r > s + len - 1);
+      // 带单
+      const singles: number[] = [];
+      for (const r of rest) {
+        if (singles.length >= len) break;
+        singles.push(ids(r)[0]);
+      }
+      if (singles.length === len) push([...base, ...singles]);
+      // 带对
+      const pairs: number[] = [];
+      for (const r of rest) {
+        if (pairs.length >= len * 2) break;
+        if (ids(r).length >= 2) pairs.push(...ids(r).slice(0, 2));
+      }
+      if (pairs.length === len * 2) push([...base, ...pairs]);
+    }
+  }
+  // 四带二
+  for (const r of ranks) {
+    const a = ids(r);
+    if (a.length < 4) continue;
+    const rest = ranks.filter((x) => x !== r);
+    for (let i = 0; i < rest.length; i++)
+      for (let j = i + 1; j < rest.length; j++) push([...a.slice(0, 4), ids(rest[i])[0], ids(rest[j])[0]]);
+    for (let i = 0; i < rest.length; i++)
+      for (let j = i + 1; j < rest.length; j++)
+        if (ids(rest[i]).length >= 2 && ids(rest[j]).length >= 2)
+          push([...a.slice(0, 4), ...ids(rest[i]).slice(0, 2), ...ids(rest[j]).slice(0, 2)]);
+  }
+  // 王炸：一小一大；两副牌还有四张王
+  if (by.has(16) && by.has(17)) {
+    push([ids(16)[0], ids(17)[0]]);
+    if (ids(16).length >= 2 && ids(17).length >= 2) push([...ids(16).slice(0, 2), ...ids(17).slice(0, 2)]);
+  }
+  // 去重（同一手牌只留一个）
+  const seen = new Set<string>();
+  return out.filter((m) => {
+    const k = m.cards.slice().sort((a, b) => a - b).join(',');
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+/* ============ 一局 ============ */
+export interface DzState {
+  decks: number;
+  seats: number;
+  rank: number[];
+  suit: number[];
+  hand: number[][];
+  bottom: number[];
+  landlord: number;
+  turn: number;
+  last: { seat: number; cards: number[]; pat: Pat } | null;
+  passes: number;
+  mult: number;
+  bombs: number;
+  bid: number;
+  phase: 'bid' | 'play' | 'over';
+  winner: number;
+  result: { seat: number; score: number }[] | null;
+  played: number; // 地主出牌次数（判春天）
+  farmerPlayed: number;
+  log: string[];
+}
+
+function aiBid(st: DzState, seat: number): number {
+  const hs = st.hand[seat].map((c) => st.rank[c]);
+  let p = 0;
+  for (const r of hs) {
+    if (r === 17) p += 4;
+    else if (r === 16) p += 3;
+    else if (r === 15) p += 2;
+    else if (r === 14) p += 1;
+  }
+  const c = new Map<number, number>();
+  for (const r of hs) c.set(r, (c.get(r) || 0) + 1);
+  for (const v of c.values()) if (v === 4) p += 3;
+  let want = 0;
+  if (p >= 11) want = 3;
+  else if (p >= 8) want = 2;
+  else if (p >= 5) want = 1;
+  return want > st.bid ? want : 0;
+}
+
+function aiPlay(st: DzState, seat: number): number[] {
+  const hand = st.hand[seat];
+  const last = st.last && st.last.seat !== seat ? st.last : null;
+  const moves = genMoves(hand, st.rank);
+  if (!last) {
+    // 自由出牌：能一次走完就走完
+    const finish = moves.find((m) => m.cards.length === hand.length);
+    if (finish) return finish.cards;
+    const cand = moves
+      .filter((m) => m.pat.k !== 'bomb' && m.pat.k !== 'rocket')
+      .sort((a, b) => a.pat.main - b.pat.main || b.pat.n - a.pat.n);
+    // 手牌少时先走大牌型，手牌多时先走小牌
+    const pick = hand.length <= 8 ? cand.filter((m) => m.pat.n >= 5)[0] || cand[0] : cand[0];
+    return pick ? pick.cards : [];
+  }
+  const need = last.pat;
+  const ok = moves.filter((m) => beats(need, m.pat));
+  const safe = ok.filter((m) => m.pat.k !== 'bomb' && m.pat.k !== 'rocket');
+  const oppLeft = st.hand[last.seat].length;
+  const finish = ok.find((m) => m.cards.length === hand.length);
+  if (finish) return finish.cards;
+  if (safe.length) {
+    // 队友不计较：农民之间不互相压
+    const sameSide = st.landlord !== seat && st.landlord !== last.seat;
+    if (sameSide && oppLeft > 2) return [];
+    safe.sort((a, b) => a.pat.main - b.pat.main || a.pat.n - b.pat.n);
+    return safe[0].cards;
+  }
+  if (oppLeft <= 2 && ok.length) return ok.sort((a, b) => a.pat.main - b.pat.main)[0].cards;
+  return [];
+}
+
+function autoPlay(st: DzState, seat: number): number[] {
+  const hand = st.hand[seat];
+  const last = st.last && st.last.seat !== seat ? st.last : null;
+  if (!last) {
+    // 出最小的单张
+    let best = hand[0];
+    for (const c of hand) if (st.rank[c] < st.rank[best]) best = c;
+    return [best];
+  }
+  return [];
+}
+
+export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
+  const decks: number = cfg.opts?.decks || 1;
+  const seats: number = cfg.seats;
+  const { rank, suit } = makeDeck(decks);
+  const total = rank.length;
+  const r: Rng = rng(cfg.seed);
+
+  const st: DzState = {
+    decks,
+    seats,
+    rank,
+    suit,
+    hand: [],
+    bottom: [],
+    landlord: -1,
+    turn: 0,
+    last: null,
+    passes: 0,
+    mult: 1,
+    bombs: 0,
+    bid: 0,
+    phase: 'bid',
+    winner: -1,
+    result: null,
+    played: 0,
+    farmerPlayed: 0,
+    log: [],
+  };
+
+  function* run(): Flow {
+    for (;;) {
+      // 发牌
+      const all = shuffle(r, Array.from({ length: total }, (_, i) => i));
+      const each = decks === 1 ? 17 : 25;
+      st.hand = [];
+      for (let s = 0; s < seats; s++) st.hand.push(all.slice(s * each, (s + 1) * each).sort(sortCard(st)));
+      st.bottom = all.slice(seats * each).sort(sortCard(st));
+      st.last = null;
+      st.passes = 0;
+      st.bid = 0;
+      st.mult = 1;
+      st.bombs = 0;
+      st.winner = -1;
+      st.result = null;
+      st.played = 0;
+      st.farmerPlayed = 0;
+      st.phase = 'bid';
+      st.log = [];
+      yield say({ ev: 'deal', bottom: st.bottom.length });
+
+      // 叫分
+      const first = Math.floor(r() * seats);
+      let high = 0;
+      let highSeat = -1;
+      for (let i = 0; i < seats; i++) {
+        const s = (first + i) % seats;
+        const v: number = yield ask({ t: 'bid', seat: s, d: { high } });
+        if (v > high && v <= 3) {
+          high = v;
+          highSeat = s;
+          st.bid = v;
+          yield say({ ev: 'bid', seat: s, val: v });
+          if (v === 3) break;
+        } else {
+          yield say({ ev: 'bid', seat: s, val: 0 });
+        }
+      }
+      if (highSeat < 0) {
+        yield say({ ev: 'redeal' });
+        continue;
+      }
+      st.landlord = highSeat;
+      st.mult = high;
+      st.hand[highSeat] = [...st.hand[highSeat], ...st.bottom].sort(sortCard(st));
+      st.phase = 'play';
+      st.turn = highSeat;
+      yield say({ ev: 'landlord', seat: highSeat, bottom: st.bottom.slice() });
+
+      // 出牌
+      while (st.winner < 0) {
+        const s = st.turn;
+        const last = st.last as DzState['last'];
+        const free = !last || last.seat === s;
+        const cardsRaw: number[] = yield ask({ t: 'play', seat: s, d: { free, last: last ? { seat: last.seat, cards: last.cards } : null } });
+        const cards = Array.isArray(cardsRaw) ? cardsRaw.filter((c) => st.hand[s].includes(c)) : [];
+        const pat = cards.length ? detect(cards.map((c) => rank[c])) : null;
+        const legal = cards.length ? (st.hand[s].length > 0 && pat && beats(free ? null : st.last!.pat, pat)) : !free;
+        if (!legal) {
+          // 不合法（正常不会走到，兜底按过牌/最小单张）
+          if (free) {
+            const c = autoPlay(st, s);
+            apply(st, s, c);
+            yield say({ ev: 'play', seat: s, cards: c });
+          } else {
+            applyPass(st, s);
+            yield say({ ev: 'pass', seat: s });
+          }
+        } else if (!cards.length) {
+          applyPass(st, s);
+          yield say({ ev: 'pass', seat: s });
+        } else {
+          const left = apply(st, s, cards);
+          yield say({ ev: 'play', seat: s, cards, kind: pat!.k });
+          if (left === 0) {
+            st.winner = s;
+            break;
+          }
+        }
+      }
+
+      // 结算
+      st.phase = 'over';
+      const li = st.landlord;
+      const lwin = st.winner === li;
+      let mult = st.mult * Math.pow(2, st.bombs);
+      if (lwin && st.farmerPlayed === 0) mult *= 2; // 春天
+      if (!lwin && st.played <= 1) mult *= 2; // 反春天
+      const unit = seats - 1;
+      st.result = [];
+      for (let s = 0; s < seats; s++) {
+        if (s === li) st.result.push({ seat: s, score: (lwin ? 1 : -1) * unit * mult });
+        else st.result.push({ seat: s, score: (lwin ? -1 : 1) * mult });
+      }
+      yield say({
+        ev: 'over',
+        winner: st.winner,
+        landlordWin: lwin,
+        mult,
+        won: st.result.filter((x) => x.score > 0).map((x) => x.seat),
+        result: st.result,
+      });
+      return;
+    }
+  }
+
+  return { state: st, flow: run() };
+}
+
+function sortCard(st: DzState) {
+  return (a: number, b: number) => st.rank[a] - st.rank[b] || st.suit[a] - st.suit[b];
+}
+
+function apply(st: DzState, seat: number, cards: number[]): number {
+  const pat = detect(cards.map((c) => st.rank[c]))!;
+  st.hand[seat] = st.hand[seat].filter((c) => !cards.includes(c));
+  if (pat.k === 'bomb' || pat.k === 'rocket') st.bombs++;
+  st.last = { seat, cards: cards.slice(), pat };
+  st.passes = 0;
+  if (seat === st.landlord) st.played++;
+  else st.farmerPlayed++;
+  st.turn = (seat + 1) % st.seats;
+  return st.hand[seat].length;
+}
+
+function applyPass(st: DzState, seat: number) {
+  st.passes++;
+  if (st.passes >= st.seats - 1) {
+    // 其余都过，轮回最后出牌的人自由出
+    st.turn = st.last!.seat;
+    st.passes = 0;
+  } else {
+    st.turn = (seat + 1) % st.seats;
+  }
+}
+
+export function view(st: DzState, seat: number) {
+  return {
+    game: 'doudizhu',
+    seats: st.seats,
+    decks: st.decks,
+    phase: st.phase,
+    hand: st.hand[seat] || [],
+    counts: st.hand.map((h) => h.length),
+    turn: st.turn,
+    landlord: st.landlord,
+    last: st.last ? { seat: st.last.seat, cards: st.last.cards, kind: st.last.pat.k } : null,
+    bottom: st.landlord >= 0 ? st.bottom : null,
+    mult: st.mult,
+    bombs: st.bombs,
+    bid: st.bid,
+    winner: st.winner,
+    result: st.result,
+    rank: st.rank,
+    suit: st.suit,
+  };
+}
+
+function def(id: string, name: string, decks: number, seats: number, desc: string): GameDef {
+  return {
+    id,
+    name,
+    min: seats,
+    max: seats,
+    desc,
+    create: (cfg) => create({ ...cfg, seats, opts: { ...(cfg.opts || {}), decks } }),
+    view,
+    ai: (st: DzState, a: Ask) => (a.t === 'bid' ? aiBid(st, a.seat) : aiPlay(st, a.seat)),
+    auto: (st: DzState, a: Ask) => (a.t === 'bid' ? ((a.d?.high ?? 0) === 0 ? 1 : 0) : autoPlay(st, a.seat)),
+  };
+}
+
+export const doudizhu3 = def('ddz3', '斗地主', 1, 3, '三人一副牌，地主对两农');
+export const doudizhu4 = def('ddz4', '四人斗地主', 2, 4, '四人两副牌，地主对三农');

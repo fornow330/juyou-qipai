@@ -1,0 +1,455 @@
+import Peer, { type DataConnection } from 'peerjs';
+import { Session, type GameCfg, type GameDef } from '../core/session';
+
+/** 联机方式照搬 rich4-renew-app 的派对模式：
+ *  - 锁步：每台手机跑同一局（同一随机种子），只传「玩家的回答」（带编号），别人的回答到了才继续；
+ *  - 星形：房主居中转发、保存全部回答，有人断线回来把错过的回答补给他；
+ *  - 连线：PeerJS 点对点（公共服务器只帮忙互相找到），4 位房间码。
+ *  隐藏的手牌在各家自己的手机上算出来（朋友之间玩，和原版派对模式同样的取舍）。 */
+
+const PREFIX = 'qipai1-';
+export const TURN_MS = 40000; // 轮到你一步的等待时间
+export const AI_DELAY = 700; // 电脑思考的假延迟
+
+export interface Seat {
+  id: string;
+  name: string;
+  ai: boolean;
+  away: boolean;
+}
+
+export type Mode = 'solo' | 'local' | 'host' | 'guest';
+
+export interface ChatLine {
+  seat: number;
+  name: string;
+  text: string;
+  at: number;
+}
+
+type Msg =
+  | { k: 'hi'; id: string; name: string }
+  | {
+      k: 'welcome';
+      seat: number;
+      seats: Seat[];
+      gameId?: string;
+      game?: { gameId: string; cfg: GameCfg; log: { qid: number; p: any }[] };
+    }
+  | { k: 'seats'; seats: Seat[] }
+  | { k: 'go'; gameId: string; cfg: GameCfg; seats: Seat[] }
+  | { k: 'ans'; qid: number; p: any }
+  | { k: 'chat'; seat: number; name: string; text: string; at: number }
+  | { k: 'ping'; t: number }
+  | { k: 'pong'; t: number }
+  | { k: 'bye' };
+
+export function newId(): string {
+  const k = 'qipai.dev';
+  let v = localStorage.getItem(k);
+  if (!v) {
+    v = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+    localStorage.setItem(k, v);
+  }
+  return v;
+}
+
+export function myName(): string {
+  return localStorage.getItem('qipai.name') || '';
+}
+
+/** 一张桌子：单机、同机轮流、房主、客人，四种模式共用一套「回答」接口 */
+export class Table {
+  session: Session | null = null;
+  seats: Seat[];
+  mySeat = 0;
+  mode: Mode;
+  chat: ChatLine[] = [];
+  rtt: number | null = null;
+  error = '';
+  connected = true;
+  /** 房主/单机：每步的截止时间（毫秒时间戳） */
+  deadline = 0;
+  private ls: (() => void)[] = [];
+  private timer: any = null;
+  private peer: Peer | null = null;
+  private conns = new Map<string, DataConnection>();
+  private conn: DataConnection | null = null;
+  private log: { qid: number; p: any }[] = [];
+  private pingTimer: any = null;
+  private lastPing = 0;
+  readonly id = newId();
+  hostCode = '';
+
+  constructor(
+    public def: GameDef | null,
+    seats: Seat[],
+    public cfg: GameCfg | null,
+    mode: Mode,
+  ) {
+    this.seats = seats;
+    this.mode = mode;
+    if (mode === 'solo' || mode === 'local') this.begin();
+  }
+
+  on(cb: () => void) {
+    this.ls.push(cb);
+    return () => (this.ls = this.ls.filter((f) => f !== cb));
+  }
+
+  emit() {
+    for (const f of this.ls) f();
+  }
+
+  /** 当前由谁回答（同机轮流时就是本机在操作的那一家） */
+  actingSeat(): number {
+    return this.mode === 'local' ? (this.session?.ask?.seat ?? 0) : this.mySeat;
+  }
+
+  canAnswer(): boolean {
+    const a = this.session?.ask;
+    if (!a) return false;
+    if (this.mode === 'local') return true;
+    return a.seat === this.mySeat;
+  }
+
+  begin() {
+    if (!this.def || !this.cfg) return;
+    this.session = new Session(this.def, this.cfg);
+    this.log = this.session.log.slice();
+    this.schedule();
+    this.emit();
+  }
+
+  answer(p: any) {
+    const a = this.session?.ask;
+    if (!a) return;
+    this.session!.answer(p);
+    this.log = this.session!.log.slice();
+    if (this.mode === 'host') this.bcast({ k: 'ans', qid: a.qid, p });
+    if (this.mode === 'guest') this.send({ k: 'ans', qid: a.qid, p });
+    this.schedule();
+    this.emit();
+  }
+
+  /** 房主/单机：电脑补位、断线托管、超时兜底 */
+  private schedule() {
+    clearTimeout(this.timer);
+    const s = this.session;
+    if (!s || s.over || !s.ask) return;
+    if (this.mode === 'guest') return;
+    const a = s.ask;
+    if (this.mode === 'local') {
+      this.deadline = s.lastAt + TURN_MS;
+      return;
+    }
+    const seat = this.seats[a.seat];
+    const ai = !seat || seat.ai || seat.away;
+    const wait = ai ? AI_DELAY : Math.max(0, s.lastAt + TURN_MS - Date.now());
+    this.deadline = Date.now() + wait;
+    this.timer = setTimeout(() => this.autoStep(), wait);
+  }
+
+  private autoStep() {
+    const s = this.session;
+    if (!s || s.over || !s.ask) return;
+    const a = s.ask;
+    const st = this.seats[a.seat];
+    const q = { t: a.t, seat: a.seat, d: a.d };
+    let p: any;
+    try {
+      p = st && !st.ai && !st.away ? this.def!.auto(s.state, q) : this.def!.ai(s.state, q);
+    } catch {
+      p = this.def!.auto(s.state, q);
+    }
+    this.answer(p);
+  }
+
+  /* ---------------- 房间 ---------------- */
+
+  async hostRoom(code: string) {
+    await new Promise<void>((res, rej) => {
+      const peer = new Peer(PREFIX + code, { debug: 0 });
+      peer.on('open', () => {
+        this.peer = peer;
+        res();
+      });
+      peer.on('error', (e: any) => {
+        if (e?.type === 'unavailable-id') rej(new Error('这个房间码有人用了，换一个'));
+        else if (!this.peer) rej(new Error('连不上联机服务器，检查网络'));
+      });
+      peer.on('connection', (c) => this.onJoin(c));
+      peer.on('disconnected', () => peer.reconnect());
+    });
+    this.mode = 'host';
+    this.mySeat = 0;
+    this.seats = this.seats.length ? this.seats : [{ id: this.id, name: '房主', ai: false, away: false }];
+    this.seats[0] = { id: this.id, name: this.seats[0]?.name || '房主', ai: false, away: false };
+    this.startPing();
+    this.emit();
+  }
+
+  private onJoin(c: DataConnection) {
+    c.on('data', (raw: any) => {
+      let m: Msg;
+      try {
+        m = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      } catch {
+        return;
+      }
+      if (m.k === 'hi') {
+        // 老客人回来：按 id 找回原座位
+        let seat = this.seats.findIndex((s) => s.id === m.id && !s.ai);
+        if (seat < 0) {
+          seat = this.seats.findIndex((s) => s.ai);
+          if (seat < 0 && this.seats.length < (this.def?.max ?? 4)) {
+            this.seats.push({ id: m.id, name: '', ai: true, away: false });
+            seat = this.seats.length - 1;
+          }
+          if (seat < 0) {
+            c.send(JSON.stringify({ k: 'bye' }));
+            c.close();
+            return;
+          }
+        }
+        this.seats[seat] = { id: m.id, name: cleanName(m.name) || `玩家${seat + 1}`, ai: false, away: false };
+        this.conns.set(m.id, c);
+        c.send(
+          JSON.stringify({
+            k: 'welcome',
+            seat,
+            seats: this.seats,
+            gameId: this.def?.id,
+            game: this.session && this.cfg && this.def ? { gameId: this.def.id, cfg: this.cfg, log: this.log } : undefined,
+          } as Msg),
+        );
+        this.bcast({ k: 'seats', seats: this.seats }, c);
+        this.emit();
+      } else if (m.k === 'ans') {
+        const a = this.session?.ask;
+        if (!a || a.qid !== m.qid) return;
+        this.answer(m.p);
+      } else if (m.k === 'chat') {
+        const seat = this.seats.findIndex((s) => this.conns.get(s.id) === c);
+        this.say(seat >= 0 ? seat : 0, m.text);
+      } else if (m.k === 'ping') {
+        c.send(JSON.stringify({ k: 'pong', t: m.t }));
+      } else if (m.k === 'bye') {
+        // 客人主动退出：座位标成断线，由电脑顶
+        for (const [id, cc] of this.conns) {
+          if (cc !== c) continue;
+          const seat = this.seats.findIndex((s) => s.id === id);
+          if (seat >= 0) this.seats[seat].away = true;
+          this.conns.delete(id);
+        }
+        c.close();
+        if (this.session) this.schedule();
+        this.emit();
+      }
+    });
+    c.on('close', () => {
+      for (const [id, cc] of this.conns) if (cc === c) {
+        const seat = this.seats.findIndex((s) => s.id === id);
+        if (seat >= 0) this.seats[seat].away = true;
+        this.conns.delete(id);
+      }
+      if (this.session) this.schedule();
+      this.emit();
+    });
+  }
+
+  async joinRoom(code: string, name: string) {
+    await new Promise<void>((res, rej) => {
+      // 重连时先把上一轮的连接清掉，不然会越连越多
+      clearInterval(this.pingTimer);
+      try {
+        this.peer?.destroy();
+      } catch {}
+      this.peer = null;
+      this.conn = null;
+      let settled = false;
+      const ok = () => {
+        if (!settled) {
+          settled = true;
+          res();
+        }
+      };
+      (this as any)._welcomed = ok;
+      const peer = new Peer({ debug: 0 });
+      peer.on('open', () => {
+        this.peer = peer;
+        const c = peer.connect(PREFIX + code, { reliable: true });
+        const to = setTimeout(() => {
+          if (!settled) {
+            settled = true;
+            rej(new Error('找不到这个房间，检查房间码和网络'));
+          }
+        }, 12000);
+        c.on('open', () => {
+          this.conn = c;
+          c.send(JSON.stringify({ k: 'hi', id: this.id, name } as Msg));
+          this.startPing();
+        });
+        c.on('data', (raw: any) => this.onMsg(raw));
+        c.on('close', () => {
+          this.connected = false;
+          this.emit();
+          // 断线自动重连（切后台、进隧道都会断）
+          setTimeout(() => this.joinRoom(code, name).catch(() => {}), 2500);
+        });
+        peer.on('error', () => {
+          clearTimeout(to);
+          rej(new Error('连不上联机服务器，检查网络'));
+        });
+      });
+    });
+    this.mode = 'guest';
+  }
+
+  private onMsg(raw: any) {
+    let m: Msg;
+    try {
+      m = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    } catch {
+      return;
+    }
+    if (m.k === 'welcome') {
+      this.mySeat = m.seat;
+      this.seats = m.seats;
+      this.connected = true;
+      if (m.gameId && !this.def) this.def = defById(m.gameId) || this.def;
+      const w = (this as any)._welcomed as (() => void) | undefined;
+      if (w) w();
+      if (m.game) {
+        this.def = defById(m.game.gameId) || this.def;
+        this.cfg = m.game.cfg;
+        if (this.def) this.session = Session.replay(this.def, m.game.cfg, m.game.log);
+        this.log = m.game.log.slice();
+      }
+      this.emit();
+    } else if (m.k === 'seats') {
+      this.seats = m.seats;
+      this.emit();
+    } else if (m.k === 'go') {
+      this.def = defById(m.gameId) || this.def;
+      this.cfg = m.cfg;
+      this.seats = m.seats;
+      if (this.def) this.session = new Session(this.def, m.cfg);
+      this.log = [];
+      this.emit();
+    } else if (m.k === 'ans') {
+      const a = this.session?.ask;
+      if (a && a.qid === m.qid) {
+        this.session!.answer(m.p);
+        this.log = this.session!.log.slice();
+        this.emit();
+      }
+    } else if (m.k === 'chat') {
+      this.chat.push({ seat: m.seat, name: m.name, text: m.text, at: m.at });
+      this.emit();
+    } else if (m.k === 'pong') {
+      this.rtt = Date.now() - m.t;
+      this.emit();
+    } else if (m.k === 'bye') {
+      this.error = '房间已满或房间已关闭';
+      this.connected = false;
+      this.emit();
+    }
+  }
+
+  /** 再来一局（房主/单机） */
+  restart(cfg: GameCfg) {
+    if (this.mode === 'guest') return;
+    this.start(cfg);
+  }
+
+  /** 房主开局：所有人收到同样的种子和座位表 */
+  start(cfg: GameCfg) {
+    if (!this.def) return;
+    this.cfg = cfg;
+    this.session = new Session(this.def, cfg);
+    this.log = this.session.log.slice();
+    this.bcast({ k: 'go', gameId: this.def.id, cfg, seats: this.seats });
+    this.schedule();
+    this.emit();
+  }
+
+  setSeats(seats: Seat[]) {
+    this.seats = seats;
+    this.bcast({ k: 'seats', seats });
+    this.emit();
+  }
+
+  sendChat(text: string) {
+    const t = String(text).slice(0, 40);
+    if (!t) return;
+    if (this.mode === 'guest') {
+      // 客人只发出去，等房主广播回来再显示，避免自己这边出现两条
+      this.send({ k: 'chat', seat: this.mySeat, name: '', text: t, at: Date.now() });
+      return;
+    }
+    this.say(this.actingSeat(), t);
+  }
+
+  private say(seat: number, text: string) {
+    const name = this.seats[seat]?.name || '玩家';
+    const line = { seat, name, text, at: Date.now() };
+    this.chat.push(line);
+    if (this.chat.length > 60) this.chat.shift();
+    if (this.mode === 'host') this.bcast({ k: 'chat', ...line });
+    this.emit();
+  }
+
+  private send(m: Msg) {
+    this.conn?.send(JSON.stringify(m));
+  }
+
+  private bcast(m: Msg, except?: DataConnection) {
+    for (const c of this.conns.values()) {
+      if (c === except || !c.open) continue;
+      c.send(JSON.stringify(m));
+    }
+  }
+
+  private startPing() {
+    clearInterval(this.pingTimer);
+    this.pingTimer = setInterval(() => {
+      this.lastPing = Date.now();
+      const m = { k: 'ping', t: this.lastPing } as Msg;
+      if (this.mode === 'host') this.bcast(m);
+      else this.send(m);
+    }, 4000);
+  }
+
+  leave() {
+    clearTimeout(this.timer);
+    clearInterval(this.pingTimer);
+    if (this.mode === 'guest') {
+      try {
+        this.send({ k: 'bye' });
+      } catch {}
+    }
+    try {
+      this.peer?.destroy();
+    } catch {}
+    this.peer = null;
+    this.conns.clear();
+    this.conn = null;
+  }
+}
+
+function cleanName(s: string): string {
+  return [...String(s || '').replace(/[<>&"'`\\]/g, '').replace(/\s+/g, ' ').trim()].slice(0, 8).join('');
+}
+
+/** 游戏登记表（房间消息里只传 id） */
+let registry: Record<string, GameDef> = {};
+export function registerGames(list: GameDef[]) {
+  for (const g of list) registry[g.id] = g;
+}
+export function defById(id: string): GameDef | undefined {
+  return registry[id];
+}
+export function allGames(): GameDef[] {
+  return Object.values(registry);
+}

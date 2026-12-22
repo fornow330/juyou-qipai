@@ -1,0 +1,591 @@
+import { rng, shuffle, type Rng } from '../../core/rng';
+import { ask, say, type Flow } from '../../core/flow';
+import type { Ask } from '../../core/flow';
+import type { GameCfg, GameDef } from '../../core/session';
+
+/* 血流成河换三张（四川麻将）：
+ * 108 张（万筒条 1-9 各四张），四人，换三张 → 定缺 → 摸打，碰/杠/胡，
+ * 胡了退出，剩下的继续（血战到底式的「血流成河」：一炮可多响，每人可多次结算）。
+ * 牌编码 0..26：花色 = ⌊t/9⌋（0万 1筒 2条），点数 = t%9+1。 */
+
+export const SUITS = ['万', '筒', '条'];
+export const tileName = (t: number) => (t < 0 ? '' : `${t % 9 + 1}${SUITS[Math.floor(t / 9)]}`);
+export const suitOf = (t: number) => Math.floor(t / 9);
+
+export interface Meld {
+  t: 'peng' | 'gang' | 'angang' | 'bugang';
+  tile: number;
+  from: number;
+}
+
+export interface WinInfo {
+  seat: number;
+  from: number; // -1 自摸
+  fan: number;
+  points: number;
+  names: string[];
+  tiles: number[];
+}
+
+export interface MjState {
+  wall: number[];
+  hands: number[][];
+  melds: Meld[][];
+  discards: number[][];
+  missing: number[];
+  dealer: number;
+  turn: number;
+  phase: 'swap' | 'que' | 'play' | 'over';
+  dir: 0 | 1 | 2; // 0 下家 1 对家 2 上家（换三张方向）
+  lastDiscard: { seat: number; tile: number } | null;
+  drawn: number;
+  out: boolean[];
+  wins: WinInfo[];
+  scores: number[];
+  log: string[];
+  gangFlag: boolean; // 刚杠完摸的牌（杠上花）
+  robTile: number;
+}
+
+/* ---------------- 牌型 ---------------- */
+
+function toCounts(tiles: number[]): number[] {
+  const c = new Array(27).fill(0);
+  for (const t of tiles) c[t]++;
+  return c;
+}
+
+function formSets(c: number[], sets: number): boolean {
+  if (sets === 0) return c.every((x) => x === 0);
+  let i = c.findIndex((x) => x > 0);
+  if (i < 0) return false;
+  if (c[i] >= 3) {
+    c[i] -= 3;
+    if (formSets(c, sets - 1)) {
+      c[i] += 3;
+      return true;
+    }
+    c[i] += 3;
+  }
+  const r = i % 9;
+  if (r <= 6 && c[i + 1] > 0 && c[i + 2] > 0) {
+    c[i]--;
+    c[i + 1]--;
+    c[i + 2]--;
+    if (formSets(c, sets - 1)) {
+      c[i]++;
+      c[i + 1]++;
+      c[i + 2]++;
+      return true;
+    }
+    c[i]++;
+    c[i + 1]++;
+    c[i + 2]++;
+  }
+  return false;
+}
+
+/** 能不能胡（不含缺门检查） */
+export function canFormWin(tiles: number[], meldCount: number): boolean {
+  const n = tiles.length;
+  if ((n - 2) % 3 !== 0) return false;
+  const sets = 4 - meldCount;
+  if ((n - 2) / 3 !== sets) return false;
+  const c = toCounts(tiles);
+  // 七对（只在没有副露时）
+  if (meldCount === 0 && n === 14 && c.every((x) => x % 2 === 0)) return true;
+  for (let i = 0; i < 27; i++) {
+    if (c[i] >= 2) {
+      c[i] -= 2;
+      const ok = formSets(c, sets);
+      c[i] += 2;
+      if (ok) return true;
+    }
+  }
+  return false;
+}
+
+export function isSevenPairs(tiles: number[], meldCount: number): boolean {
+  if (meldCount) return false;
+  const c = toCounts(tiles);
+  return tiles.length === 14 && c.every((x) => x % 2 === 0);
+}
+
+/** 胡牌：缺门必须打完，且牌型成立 */
+export function canHu(hand: number[], melds: Meld[], missing: number, extra?: number): boolean {
+  if (missing < 0) return false;
+  const all = extra === undefined ? hand.slice() : [...hand, extra];
+  if (all.some((t) => suitOf(t) === missing)) return false;
+  if (melds.some((m) => suitOf(m.tile) === missing)) return false;
+  return canFormWin(all, melds.length);
+}
+
+function fanOf(hand: number[], melds: Meld[], selfDraw: boolean, gangFlower: boolean, rob: boolean): { fan: number; names: string[] } {
+  const names: string[] = ['平胡'];
+  let fan = 1;
+  const all = [
+    ...hand,
+    ...melds.flatMap((m) => (m.t === 'peng' ? [m.tile, m.tile, m.tile] : [m.tile, m.tile, m.tile, m.tile])),
+  ];
+  const c = toCounts(all);
+  const seven = isSevenPairs(hand, melds.length);
+  const dragon = seven && c.some((x) => x === 4);
+  if (dragon) {
+    fan += 8;
+    names.push('龙七对');
+  } else if (seven) {
+    fan += 4;
+    names.push('七对');
+  } else {
+    // 对对胡：手上没有顺子（简单判断：每个花色里点数的连续关系用完即止）
+    if (isAllTriplets(hand)) {
+      fan += 2;
+      names.push('对对胡');
+    }
+  }
+  const suitsInPlay = new Set(all.map(suitOf));
+  if (suitsInPlay.size === 1) {
+    fan += 4;
+    names.push('清一色');
+  }
+  if (hand.length <= 2 && melds.length === 4) {
+    fan += 4;
+    names.push('金钩钓');
+  }
+  let roots = 0;
+  for (const x of c) if (x === 4) roots++;
+  if (roots) {
+    fan += roots;
+    names.push(`根×${roots}`);
+  }
+  if (selfDraw) {
+    fan += 1;
+    names.push('自摸');
+  }
+  if (gangFlower) {
+    fan += 1;
+    names.push('杠上花');
+  }
+  if (rob) {
+    fan += 1;
+    names.push('抢杠胡');
+  }
+  return { fan, names };
+}
+
+function isAllTriplets(hand: number[]): boolean {
+  const c = toCounts(hand);
+  let pairs = 0;
+  for (let i = 0; i < 27; i++) {
+    if (c[i] === 0) continue;
+    if (c[i] === 2) pairs++;
+    else if (c[i] === 3) continue;
+    else if (c[i] === 4) pairs++;
+    else return false;
+  }
+  return pairs <= 1;
+}
+
+const pointsOf = (fan: number) => Math.min(32, Math.pow(2, Math.max(0, fan - 1)));
+
+/* ---------------- 电脑 ---------------- */
+
+function aiSwap(st: MjState, seat: number): number[] {
+  const hand = st.hands[seat];
+  const bySuit = [0, 1, 2].map((s) => hand.filter((t) => suitOf(t) === s));
+  // 挑张数最多的一门，出最零散的三张
+  bySuit.sort((a, b) => b.length - a.length);
+  const pick = bySuit[0];
+  const c = toCounts(pick);
+  const score = (t: number) => {
+    const i = t;
+    let s = 0;
+    if (c[i] >= 2) s += 3;
+    if (i % 9 > 0 && c[i - 1]) s += 2;
+    if (i % 9 < 8 && c[i + 1]) s += 2;
+    return s;
+  };
+  return pick.slice().sort((a, b) => score(a) - score(b)).slice(0, 3);
+}
+
+function aiQue(st: MjState, seat: number): number {
+  const cnt = [0, 0, 0];
+  for (const t of st.hands[seat]) cnt[suitOf(t)]++;
+  let best = 0;
+  for (let s = 1; s < 3; s++) if (cnt[s] < cnt[best]) best = s;
+  return best;
+}
+
+function aiTurn(st: MjState, seat: number): any {
+  const hand = st.hands[seat];
+  const missing = st.missing[seat];
+  const melds = st.melds[seat];
+  if (st.drawn >= 0 && canHu(hand, melds, missing)) return { a: 'hu' };
+  // 暗杠 / 补杠
+  const c = toCounts(hand);
+  for (let t = 0; t < 27; t++) {
+    if (suitOf(t) === missing) continue;
+    if (c[t] === 4) return { a: 'gang', t };
+    const m = melds.find((x) => x.t === 'peng' && x.tile === t);
+    if (m && c[t] >= 1) return { a: 'bugang', t };
+  }
+  // 打牌：先打缺门，再打孤张
+  const pool = hand.slice();
+  const queTiles = pool.filter((t) => suitOf(t) === missing);
+  if (queTiles.length) return { a: 'discard', t: queTiles[0] };
+  const cnt = toCounts(pool);
+  const val = (t: number) => {
+    let s = 0;
+    if (cnt[t] >= 2) s += 4;
+    if (cnt[t] >= 3) s += 4;
+    if (t % 9 > 0 && cnt[t - 1]) s += 2;
+    if (t % 9 < 8 && cnt[t + 1]) s += 2;
+    if (t % 9 > 1 && cnt[t - 2]) s += 1;
+    if (t % 9 < 7 && cnt[t + 2]) s += 1;
+    return s + (t % 9 >= 3 && t % 9 <= 5 ? 1 : 0);
+  };
+  pool.sort((a, b) => val(a) - val(b) || a - b);
+  return { a: 'discard', t: pool[0] };
+}
+
+function aiClaim(st: MjState, seat: number, tile: number): any {
+  const hand = st.hands[seat];
+  const missing = st.missing[seat];
+  if (canHu(hand, st.melds[seat], missing, tile)) return { a: 'hu' };
+  if (suitOf(tile) === missing) return { a: 'pass' };
+  const same = hand.filter((t) => t === tile).length;
+  if (same >= 3) return { a: 'gang' };
+  if (same >= 2) return { a: 'peng' };
+  return { a: 'pass' };
+}
+
+/* ---------------- 一局 ---------------- */
+
+export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
+  const r: Rng = rng(cfg.seed);
+  const st: MjState = {
+    wall: [],
+    hands: [[], [], [], []],
+    melds: [[], [], [], []],
+    discards: [[], [], [], []],
+    missing: [-1, -1, -1, -1],
+    dealer: 0,
+    turn: 0,
+    phase: 'swap',
+    dir: 0,
+    lastDiscard: null,
+    drawn: -1,
+    out: [false, false, false, false],
+    wins: [],
+    scores: [0, 0, 0, 0],
+    log: [],
+    gangFlag: false,
+    robTile: -1,
+  };
+
+  function log(s: string) {
+    st.log.push(s);
+    if (st.log.length > 60) st.log.shift();
+  }
+
+  function* run(): Flow {
+    // 洗牌发牌
+    const deck: number[] = [];
+    for (let t = 0; t < 27; t++) for (let k = 0; k < 4; k++) deck.push(t);
+    const shuffled = shuffle(r, deck);
+    st.hands = [[], [], [], []];
+    st.dealer = Math.floor(r() * 4);
+    let at = 0;
+    for (let s = 0; s < 4; s++, at += 13) {
+      st.hands[s] = shuffled.slice(at, at + 13).sort((a, b) => a - b);
+    }
+    st.hands[st.dealer].push(shuffled[at++]);
+    st.hands[st.dealer].sort((a, b) => a - b); // 庄家 14 张
+    st.wall = shuffled.slice(at).reverse();
+    st.dir = (Math.floor(r() * 3) as 0 | 1 | 2);
+    st.phase = 'swap';
+    st.drawn = -1;
+    st.turn = st.dealer;
+    yield say({ ev: 'deal', dealer: st.dealer, dir: st.dir });
+
+    // 换三张
+    const swapPick: number[][] = [[], [], [], []];
+    for (let s = 0; s < 4; s++) {
+      const ans: any = yield ask({ t: 'swap', seat: s });
+      // 逐张核对：同一张牌只能换出手里真有的那几张
+      const pool = st.hands[s].slice();
+      const pick: number[] = [];
+      for (const t of Array.isArray(ans) ? ans : []) {
+        const i = pool.indexOf(t);
+        if (i >= 0) {
+          pool.splice(i, 1);
+          pick.push(t);
+        }
+        if (pick.length === 3) break;
+      }
+      const good = pick.length === 3 && new Set(pick.map(suitOf)).size === 1;
+      const finalPick = good ? pick : aiSwap(st, s);
+      for (const t of finalPick) st.hands[s].splice(st.hands[s].indexOf(t), 1);
+      swapPick[s] = finalPick;
+    }
+    const taken: number[][] = [[], [], [], []];
+    for (let s = 0; s < 4; s++) {
+      const to = (s + (st.dir === 0 ? 1 : st.dir === 1 ? 2 : 3)) % 4;
+      taken[to] = swapPick[s];
+    }
+    for (let s = 0; s < 4; s++) {
+      st.hands[s] = [...st.hands[s], ...taken[s]].sort((a, b) => a - b);
+    }
+    yield say({ ev: 'swapped' });
+
+    // 定缺
+    st.phase = 'que';
+    for (let s = 0; s < 4; s++) {
+      const ans: any = yield ask({ t: 'que', seat: s });
+      let q = typeof ans === 'number' ? ans : -1;
+      if (q < 0 || q > 2) q = aiQue(st, s);
+      st.missing[s] = q;
+    }
+    st.phase = 'play';
+    yield say({ ev: 'queued', missing: st.missing.slice() });
+
+    // 摸打（庄家起手 14 张，先打一张，不摸牌）
+    // 血流成河：胡牌不退场，接着摸打，可以多次胡，一直打到牌墙摸完
+    let cur = st.dealer;
+    let claimed = true;
+    while (st.wall.length > 0) {
+      if (!claimed) {
+        const t = st.wall.pop()!;
+        st.hands[cur].push(t);
+        st.hands[cur].sort((a, b) => a - b);
+        st.drawn = t;
+      } else {
+        st.drawn = -1;
+      }
+      const hand = st.hands[cur];
+      const melds = st.melds[cur];
+      st.turn = cur;
+      const canHuNow = st.drawn >= 0 && canHu(hand, melds, st.missing[cur]);
+      yield say({ ev: 'turn', seat: cur, drawn: st.drawn });
+
+      const ans: any = yield ask({ t: 'turn', seat: cur, d: { drawn: st.drawn, canHu: canHuNow } });
+      const act = ans && ans.a;
+
+      if (act === 'hu' && canHuNow) {
+        win(cur, -1, st.gangFlag);
+        st.gangFlag = false;
+        // 自摸胡完，手里还是 14 张，接着打一张；下家再摸
+        claimed = true;
+        st.drawn = -1;
+        continue;
+      }
+      if ((act === 'gang' || act === 'bugang') && typeof ans.t === 'number') {
+        const t = ans.t;
+        const cnt = hand.filter((x) => x === t).length;
+        if (act === 'gang' && cnt === 4 && suitOf(t) !== st.missing[cur]) {
+          st.hands[cur] = hand.filter((x) => x !== t);
+          st.melds[cur].push({ t: 'angang', tile: t, from: cur });
+          log(`${cur}号 暗杠 ${tileName(t)}`);
+          payGang(cur, 2);
+          yield say({ ev: 'gang', seat: cur, tile: t, kind: 'angang' });
+          claimed = false;
+          st.gangFlag = true;
+          continue;
+        }
+        const m = st.melds[cur].find((x) => x.t === 'peng' && x.tile === t);
+        if (act === 'bugang' && m && cnt >= 1) {
+          st.hands[cur].splice(st.hands[cur].indexOf(t), 1);
+          m.t = 'gang';
+          log(`${cur}号 补杠 ${tileName(t)}`);
+          payGang(cur, 1);
+          yield say({ ev: 'gang', seat: cur, tile: t, kind: 'bugang' });
+          // 抢杠胡
+          for (let s = 0; s < 4; s++) {
+            if (s === cur) continue;
+            if (canHu(st.hands[s], st.melds[s], st.missing[s], t)) {
+              const a: any = yield ask({ t: 'claim', seat: s, d: { tile: t, rob: true, canHu: true, canPeng: false, canGang: false } });
+              if (a && a.a === 'hu') win(s, cur, false, true);
+            }
+          }
+          // 补杠的人在血流成河里继续摸一张
+          claimed = false;
+          st.gangFlag = true;
+          continue;
+        }
+      }
+      // 出牌
+      let tile = typeof ans?.t === 'number' ? ans.t : -1;
+      if (!st.hands[cur].includes(tile)) {
+        let guard = 0;
+        while (!st.hands[cur].includes(tile) && guard++ < 5) {
+          const a2 = aiTurn(st, cur);
+          tile = typeof a2?.t === 'number' ? a2.t : -1;
+          if (a2?.a === 'discard' && st.hands[cur].includes(tile)) break;
+        }
+      }
+      if (!st.hands[cur].includes(tile)) tile = st.hands[cur][0];
+      st.hands[cur].splice(st.hands[cur].indexOf(tile), 1);
+      st.discards[cur].push(tile);
+      st.lastDiscard = { seat: cur, tile };
+      st.gangFlag = false;
+      log(`${cur}号 打出 ${tileName(tile)}`);
+      yield say({ ev: 'discard', seat: cur, tile });
+
+      // 别家要不要
+      const cands: { seat: number; canHu: boolean; canPeng: boolean; canGang: boolean }[] = [];
+      for (let k = 1; k <= 3; k++) {
+        const s = (cur + k) % 4;
+        const h = st.hands[s];
+        const hu = canHu(h, st.melds[s], st.missing[s], tile);
+        const same = h.filter((x) => x === tile).length;
+        const peng = same >= 2 && suitOf(tile) !== st.missing[s];
+        const gang = same >= 3 && suitOf(tile) !== st.missing[s];
+        if (hu || peng) cands.push({ seat: s, canHu: hu, canPeng: peng, canGang: gang });
+      }
+      let done = false;
+      if (cands.length) {
+        const answers: { seat: number; a: string }[] = [];
+        for (const c of cands) {
+          const a: any = yield ask({ t: 'claim', seat: c.seat, d: { tile, canHu: c.canHu, canPeng: c.canPeng, canGang: c.canGang } });
+          answers.push({ seat: c.seat, a: a && a.a ? a.a : 'pass' });
+        }
+        const hus = answers.filter((x) => x.a === 'hu');
+        if (hus.length) {
+          // 一炮多响，血流成河里每家都算分，胡了的人继续在局里
+          for (const h of hus) win(h.seat, cur, false);
+          cur = nextActive(st, cur);
+          claimed = false;
+          continue;
+        }
+        const gang = answers.find((x) => x.a === 'gang');
+        if (gang) {
+          const s = gang.seat;
+          for (let k = 0; k < 3; k++) st.hands[s].splice(st.hands[s].indexOf(tile), 1);
+          st.melds[s].push({ t: 'gang', tile, from: cur });
+          log(`${s}号 直杠 ${tileName(tile)}`);
+          payGang(s, 1);
+          yield say({ ev: 'gang', seat: s, tile, kind: 'gang' });
+          cur = s;
+          claimed = false;
+          st.gangFlag = true;
+          continue;
+        }
+        const peng = answers.find((x) => x.a === 'peng');
+        if (peng) {
+          const s = peng.seat;
+          for (let k = 0; k < 2; k++) {
+            st.hands[s].splice(st.hands[s].indexOf(tile), 1);
+          }
+          st.melds[s].push({ t: 'peng', tile, from: cur });
+          log(`${s}号 碰 ${tileName(tile)}`);
+          yield say({ ev: 'peng', seat: s, tile });
+          cur = s;
+          claimed = true;
+          continue;
+        }
+      }
+      cur = nextActive(st, cur);
+      claimed = false;
+    }
+    // 牌墙摸完，收局；胡过的人按每次胡牌分别算过分
+    st.phase = 'over';
+    yield say({ ev: 'over', winner: -1, reason: st.wins.length ? '牌摸完了，结算' : '牌摸完了，流局' });
+    return;
+  }
+
+  function payGang(seat: number, each: number) {
+    for (let s = 0; s < 4; s++) {
+      if (s === seat) continue;
+      st.scores[s] -= each;
+      st.scores[seat] += each;
+    }
+  }
+
+  function win(seat: number, from: number, gangFlower: boolean, rob = false) {
+    const hand = st.hands[seat];
+    const melds = st.melds[seat];
+    const { fan, names } = fanOf(hand, melds, from < 0, gangFlower, rob);
+    const points = pointsOf(fan);
+    const info: WinInfo = { seat, from, fan, points, names, tiles: hand.slice() };
+    st.wins.push(info);
+    if (from < 0) {
+      for (let s = 0; s < 4; s++) {
+        if (s === seat) continue;
+        st.scores[s] -= points;
+        st.scores[seat] += points;
+      }
+    } else {
+      st.scores[from] -= points;
+      st.scores[seat] += points;
+    }
+    log(`${seat}号 胡牌${from < 0 ? '（自摸）' : `（${from}号点炮）`} ${names.join('·')} ${points}分`);
+  }
+
+  /** 血流成河里没人退场，所以不算“只剩一家”，只在牌墙摸完时收局 */
+  function checkOver(): boolean {
+    return false;
+  }
+
+  return { state: st, flow: run() };
+}
+
+function nextActive(st: MjState, cur: number): number {
+  let s = cur;
+  for (let i = 0; i < 4; i++) {
+    s = (s + 1) % 4;
+    if (!st.out[s]) return s;
+  }
+  return cur;
+}
+
+export function view(st: MjState, seat: number) {
+  return {
+    game: 'mahjong',
+    hand: st.hands[seat] || [],
+    counts: st.hands.map((h, i) => (i === seat ? h.length : h.length)),
+    melds: st.melds,
+    discards: st.discards,
+    missing: st.missing,
+    turn: st.turn,
+    dealer: st.dealer,
+    phase: st.phase,
+    dir: st.dir,
+    drawn: st.turn === seat ? st.drawn : -1,
+    lastDiscard: st.lastDiscard,
+    wall: st.wall.length,
+    out: st.out,
+    huN: [0, 1, 2, 3].map((s) => st.wins.filter((w) => w.seat === s).length),
+    wins: st.wins,
+    scores: st.scores,
+    log: st.log,
+    seat,
+  };
+}
+
+export const mahjong: GameDef = {
+  id: 'majiang',
+  name: '血流成河·换三张',
+  min: 4,
+  max: 4,
+  desc: '四川麻将：换三张、定缺、血流成河',
+  create,
+  view,
+  ai: (st: MjState, a: Ask) => {
+    if (a.t === 'swap') return aiSwap(st, a.seat);
+    if (a.t === 'que') return aiQue(st, a.seat);
+    if (a.t === 'turn') return aiTurn(st, a.seat);
+    if (a.t === 'claim') return aiClaim(st, a.seat, a.d?.tile);
+    return null;
+  },
+  auto: (st: MjState, a: Ask) => {
+    if (a.t === 'swap') return aiSwap(st, a.seat);
+    if (a.t === 'que') return aiQue(st, a.seat);
+    if (a.t === 'turn') {
+      const t = st.hands[a.seat];
+      const que = st.missing[a.seat];
+      const q = t.find((x) => suitOf(x) === que);
+      return { a: 'discard', t: q ?? t[0] };
+    }
+    return { a: 'pass' };
+  },
+};

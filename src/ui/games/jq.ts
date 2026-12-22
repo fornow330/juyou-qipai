@@ -1,0 +1,183 @@
+import type { Ctx } from '../app';
+import {
+  T_NAME,
+  cell,
+  cx,
+  cy,
+  gx,
+  hqOf,
+  isCamp,
+  isHQ,
+  isRail,
+  localRow,
+  ownCells,
+  randomSetup,
+} from '../../games/junqi/engine';
+import { rng } from '../../core/rng';
+
+let layout: { c: number; t: number }[] | null = null;
+let layFor = -1;
+let pick = -1;
+let sel = -1;
+let lastQid = -1;
+
+export function renderJq(el: HTMLElement, c: Ctx) {
+  const v = c.view;
+  const ask = c.ask;
+  if (ask && ask.qid !== lastQid) {
+    lastQid = ask.qid;
+    sel = -1;
+  }
+  const setup = !!ask && ask.t === 'setup' && ask.seat === c.mySeat;
+  if (setup) {
+    if (!layout || layFor !== c.mySeat) {
+      layout = randomSetup(rng(Date.now() & 0xffff), c.mySeat);
+      layFor = c.mySeat;
+      pick = -1;
+    }
+  }
+
+  const layMap = new Map<number, number>();
+  if (setup && layout) for (const p of layout) layMap.set(p.c, p.t);
+  const myCells = new Set(ownCells(c.mySeat));
+  const targets = (v.moves || []).filter((m: any) => m.from === sel).map((m: any) => m.to);
+
+  const cells: string[] = [];
+  for (let y = 0; y < 12; y++) {
+    for (let x = 0; x < 5; x++) {
+      const i = cell(x, y);
+      const cls = ['c'];
+      if (isRail(i)) cls.push('rail');
+      if (isCamp(i)) cls.push('camp');
+      if (isHQ(i)) cls.push('hq');
+      const piece = v.cells ? v.cells[i] : null;
+      let inner = '';
+      if (setup && myCells.has(i)) {
+        const t = layMap.get(i);
+        if (t) inner = `<div class="p ${pick === i ? 'sel' : ''}">${T_NAME[t]}</div>`;
+      } else if (piece) {
+        const hidden = piece.hidden || !piece.t;
+        const mine = piece.o === c.mySeat;
+        inner = `<div class="p ${mine ? '' : 'foe'} ${sel === i ? 'sel' : ''}">${hidden ? '?' : T_NAME[piece.t] || '?'}</div>`;
+      } else if (targets.includes(i)) {
+        cls.push('move');
+      }
+      cells.push(`<div class="${cls.join(' ')}" data-cell="${i}">${inner}</div>`);
+    }
+  }
+
+  const legalFrom = new Set((v.moves || []).map((m: any) => m.from));
+  el.innerHTML = `<div class="tablewrap">
+    <div class="opps">
+      <div class="opp ${v.turn === 1 - c.mySeat ? 'turn' : ''}">
+        <div class="nm">${esc(c.table.seats[1 - c.mySeat]?.name || '电脑')}</div>
+        <div class="meta">${v.phase === 'setup' ? '布阵中' : `剩 ${v.alive ? v.alive[1 - c.mySeat] : 25} 子`}${c.table.seats[1 - c.mySeat]?.away ? ' · 断线' : ''}</div>
+      </div>
+    </div>
+    <div class="center fit"><div class="jq">${cells.join('')}</div></div>
+    <div class="mine">
+      <div class="tip">${tipText(c, v, ask, setup)}</div>
+      ${setup ? '<div class="actions"><button class="btn ghost" data-shuffle>换一种布阵</button><button class="btn" data-ok>确认布阵</button></div>' : ''}
+      ${v.log && v.log.length ? `<div class="logline">${esc(v.log[v.log.length - 1])}</div>` : ''}
+      ${v.phase === 'over' && c.table.mode !== 'guest' ? '<div class="actions"><button class="btn" data-again>再来一局</button></div>' : ''}
+    </div>
+  </div>`;
+
+  fitBoard(el);
+  el.querySelectorAll('[data-cell]').forEach((n) => {
+    const i = Number((n as HTMLElement).dataset.cell);
+    (n as HTMLElement).onclick = () => {
+      if (setup) {
+        if (!myCells.has(i) || !layMap.has(i)) return;
+        if (pick < 0) pick = i;
+        else if (pick === i) pick = -1;
+        else {
+          // 交换两个子的位置
+          const a = layout!.find((p) => p.c === pick)!;
+          const b = layout!.find((p) => p.c === i)!;
+          const tc = a.c;
+          a.c = b.c;
+          b.c = tc;
+          const okA = valid(a, c.mySeat),
+            okB = valid(b, c.mySeat);
+          if (!okA || !okB) {
+            const t2 = a.c;
+            a.c = b.c;
+            b.c = t2;
+            c.toast('这样摆违反规则（军旗在大本营、地雷在底线两排）');
+          }
+          pick = -1;
+        }
+        renderJq(el, c);
+        return;
+      }
+      if (v.phase !== 'play' || v.turn !== c.mySeat) return;
+      const piece = v.cells[i];
+      if (sel >= 0 && targets.includes(i)) {
+        const from = sel;
+        sel = -1;
+        c.answer({ from, to: i });
+        return;
+      }
+      if (piece && piece.o === c.mySeat && legalFrom.has(i)) {
+        sel = sel === i ? -1 : i;
+        renderJq(el, c);
+        return;
+      }
+      sel = -1;
+      renderJq(el, c);
+    };
+  });
+  const sh = el.querySelector('[data-shuffle]') as HTMLElement | null;
+  if (sh)
+    sh.onclick = () => {
+      layout = randomSetup(rng((Date.now() ^ 0x5f37) & 0xffff), c.mySeat);
+      pick = -1;
+      renderJq(el, c);
+    };
+  const ok = el.querySelector('[data-ok]') as HTMLElement | null;
+  if (ok)
+    ok.onclick = () => {
+      if (!layout) return;
+      const ans = layout.map((p) => ({ c: p.c, t: p.t }));
+      const l = layout;
+      layout = null;
+      c.answer(ans);
+    };
+  const again = el.querySelector('[data-again]') as HTMLElement | null;
+  if (again) again.onclick = () => c.table.restart({ seed: (Date.now() % 100000) + 11, seats: 2, opts: {} });
+}
+
+function valid(p: { c: number; t: number }, seat: number) {
+  if (p.t === 11) return localRow(cy(p.c), seat) <= 1;
+  if (p.t === 12) return hqOf(seat).includes(p.c);
+  return true;
+}
+
+function tipText(c: Ctx, v: any, ask: any, setup: boolean) {
+  if (v.phase === 'over') {
+    if (v.winner === 2) return `和棋：${v.reason}`;
+    return `${v.winner === c.mySeat ? '你赢了' : '你输了'}（${v.reason}）`;
+  }
+  if (setup) return '布阵：点两个自己的棋子可以交换位置，军旗必须在大本营、地雷在底线两排';
+  if (!ask) return '等待…';
+  if (ask.seat === c.mySeat) return v.last ? `你出动（上一步：${v.last.text}）` : '你出动';
+  return `等 ${esc(c.table.seats[ask.seat]?.name || '')} 走棋…`;
+}
+
+/** 5×12 的棋盘按可用空间等比缩放，别超出屏幕也别留半屏空白 */
+function fitBoard(el: HTMLElement) {
+  const board = el.querySelector('.jq') as HTMLElement | null;
+  const box = board?.parentElement;
+  if (!board || !box) return;
+  const h = box.clientHeight;
+  const w = box.clientWidth;
+  const bh = Math.min(h, (w * 12) / 5);
+  const bw = (bh * 5) / 12;
+  board.style.height = `${Math.floor(bh)}px`;
+  board.style.width = `${Math.floor(bw)}px`;
+}
+
+function esc(s: any) {
+  return String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);
+}

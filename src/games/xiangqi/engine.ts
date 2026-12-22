@@ -1,0 +1,492 @@
+import type { Ask } from '../../core/flow';
+import type { GameCfg, GameDef } from '../../core/session';
+import { ask, say, type Flow } from '../../core/flow';
+
+/* 象棋：9×10 棋盘，y=0 是黑方底线，y=9 是红方底线。
+ * 棋子编码 0=空，type 1将 2士 3象 4马 5车 6炮 7兵；红=type，黑=type+8。 */
+
+export const K = 1,
+  A = 2,
+  B = 3,
+  N = 4,
+  R = 5,
+  C = 6,
+  P = 7;
+
+export const typeOf = (p: number) => (p ? (p > 8 ? p - 8 : p) : 0);
+export const colorOf = (p: number) => (p ? (p > 8 ? 1 : 0) : -1); // 0 红，1 黑
+export const PIECE_TXT: Record<number, [string, string]> = {
+  1: ['帅', '将'],
+  2: ['仕', '士'],
+  3: ['相', '象'],
+  4: ['马', '马'],
+  5: ['车', '车'],
+  6: ['炮', '炮'],
+  7: ['兵', '卒'],
+};
+
+export const idx = (x: number, y: number) => y * 9 + x;
+const inBoard = (x: number, y: number) => x >= 0 && x < 9 && y >= 0 && y < 10;
+
+export const START = (() => {
+  const b: number[] = new Array(90).fill(0);
+  const back = [R, N, B, A, K, A, B, N, R];
+  for (let x = 0; x < 9; x++) {
+    b[x] = 8 + back[x];
+    b[81 + x] = back[x];
+  }
+  b[idx(1, 2)] = 8 + C;
+  b[idx(7, 2)] = 8 + C;
+  b[idx(1, 7)] = C;
+  b[idx(7, 7)] = C;
+  for (const x of [0, 2, 4, 6, 8]) {
+    b[idx(x, 3)] = 8 + P;
+    b[idx(x, 6)] = P;
+  }
+  return b;
+})();
+
+function inPalace(x: number, y: number, color: number) {
+  if (x < 3 || x > 5) return false;
+  return color === 0 ? y >= 7 && y <= 9 : y >= 0 && y <= 2;
+}
+
+const ORTH = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+];
+
+/** 伪合法走法（不检查自己是否被将军） */
+export function pseudoMoves(b: number[], from: number): number[] {
+  const p = b[from];
+  if (!p) return [];
+  const t = typeOf(p);
+  const col = colorOf(p);
+  const x = from % 9;
+  const y = (from / 9) | 0;
+  const out: number[] = [];
+  const put = (tx: number, ty: number) => {
+    if (!inBoard(tx, ty)) return;
+    const q = b[idx(tx, ty)];
+    if (q && colorOf(q) === col) return;
+    out.push(idx(tx, ty));
+  };
+  if (t === R || t === C) {
+    for (const [dx, dy] of ORTH) {
+      let tx = x + dx,
+        ty = y + dy;
+      let screen = false;
+      while (inBoard(tx, ty)) {
+        const q = b[idx(tx, ty)];
+        if (t === R) {
+          if (!q) out.push(idx(tx, ty));
+          else {
+            if (colorOf(q) !== col) out.push(idx(tx, ty));
+            break;
+          }
+        } else {
+          if (!screen) {
+            if (!q) out.push(idx(tx, ty));
+            else screen = true;
+          } else if (q) {
+            if (colorOf(q) !== col) out.push(idx(tx, ty));
+            break;
+          }
+        }
+        tx += dx;
+        ty += dy;
+      }
+    }
+  } else if (t === N) {
+    // [dx, dy, 马腿x, 马腿y]：竖着走的马腿在正上下，横着走的马腿在正左右
+    const legs: [number, number, number, number][] = [
+      [1, 2, 0, 1],
+      [-1, 2, 0, 1],
+      [1, -2, 0, -1],
+      [-1, -2, 0, -1],
+      [2, 1, 1, 0],
+      [2, -1, 1, 0],
+      [-2, 1, -1, 0],
+      [-2, -1, -1, 0],
+    ];
+    for (const [dx, dy, lx, ly] of legs) {
+      const tx = x + dx,
+        ty = y + dy;
+      if (!inBoard(tx, ty)) continue;
+      if (b[idx(x + lx, y + ly)]) continue; // 蹩马腿
+      const q = b[idx(tx, ty)];
+      if (!q || colorOf(q) !== col) out.push(idx(tx, ty));
+    }
+  } else if (t === B) {
+    for (const [dx, dy] of [
+      [2, 2],
+      [2, -2],
+      [-2, 2],
+      [-2, -2],
+    ]) {
+      const tx = x + dx,
+        ty = y + dy;
+      if (!inBoard(tx, ty)) continue;
+      if (col === 0 && ty < 5) continue; // 象不过河
+      if (col === 1 && ty > 4) continue;
+      if (b[idx(x + dx / 2, y + dy / 2)]) continue; // 塞象眼
+      const q = b[idx(tx, ty)];
+      if (!q || colorOf(q) !== col) out.push(idx(tx, ty));
+    }
+  } else if (t === A) {
+    for (const [dx, dy] of [
+      [1, 1],
+      [1, -1],
+      [-1, 1],
+      [-1, -1],
+    ]) {
+      const tx = x + dx,
+        ty = y + dy;
+      if (!inPalace(tx, ty, col)) continue;
+      const q = b[idx(tx, ty)];
+      if (!q || colorOf(q) !== col) out.push(idx(tx, ty));
+    }
+  } else if (t === K) {
+    for (const [dx, dy] of ORTH) {
+      const tx = x + dx,
+        ty = y + dy;
+      if (!inPalace(tx, ty, col)) continue;
+      const q = b[idx(tx, ty)];
+      if (!q || colorOf(q) !== col) out.push(idx(tx, ty));
+    }
+  } else if (t === P) {
+    const dy = col === 0 ? -1 : 1;
+    put(x, y + dy);
+    const crossed = col === 0 ? y <= 4 : y >= 5;
+    if (crossed) {
+      put(x - 1, y);
+      put(x + 1, y);
+    }
+  }
+  return out;
+}
+
+export function findKing(b: number[], col: number): number {
+  const target = col === 0 ? K : 8 + K;
+  for (let i = 0; i < 90; i++) if (b[i] === target) return i;
+  return -1;
+}
+
+/** 将帅照面 */
+export function kingsFacing(b: number[]): boolean {
+  const rk = findKing(b, 0);
+  const bk = findKing(b, 1);
+  if (rk < 0 || bk < 0) return false;
+  if (rk % 9 !== bk % 9) return false;
+  const x = rk % 9;
+  const y1 = Math.min((rk / 9) | 0, (bk / 9) | 0);
+  const y2 = Math.max((rk / 9) | 0, (bk / 9) | 0);
+  for (let y = y1 + 1; y < y2; y++) if (b[idx(x, y)]) return false;
+  return true;
+}
+
+/** sq 是否被 by 方攻击（只查能打到将的类型，快） */
+export function attacked(b: number[], sq: number, by: number): boolean {
+  const x = sq % 9;
+  const y = (sq / 9) | 0;
+  const isBy = (p: number) => p !== 0 && colorOf(p) === by;
+  for (const [dx, dy] of ORTH) {
+    let tx = x + dx,
+      ty = y + dy,
+      screen = false,
+      dist = 1;
+    while (inBoard(tx, ty)) {
+      const p = b[idx(tx, ty)];
+      if (p) {
+        if (!screen) {
+          if (isBy(p)) {
+            const t = typeOf(p);
+            if (t === R) return true;
+            if (t === K && dist === 1) return true;
+          }
+          screen = true;
+        } else {
+          if (isBy(p) && typeOf(p) === C) return true;
+          break;
+        }
+      }
+      tx += dx;
+      ty += dy;
+      dist++;
+    }
+  }
+  // 马：马在 (x+dx,y+dy)，马腿在马往 sq 方向的第一格
+  for (const [dx, dy] of [
+    [1, 2],
+    [-1, 2],
+    [1, -2],
+    [-1, -2],
+    [2, 1],
+    [2, -1],
+    [-2, 1],
+    [-2, -1],
+  ]) {
+    const nx = x + dx,
+      ny = y + dy;
+    if (!inBoard(nx, ny)) continue;
+    const p = b[idx(nx, ny)];
+    if (!isBy(p) || typeOf(p) !== N) continue;
+    const lx = Math.abs(dx) === 2 ? nx - Math.sign(dx) : nx;
+    const ly = Math.abs(dy) === 2 ? ny - Math.sign(dy) : ny;
+    if (!b[idx(lx, ly)]) return true;
+  }
+  // 象
+  for (const [dx, dy] of [
+    [2, 2],
+    [2, -2],
+    [-2, 2],
+    [-2, -2],
+  ]) {
+    const nx = x + dx,
+      ny = y + dy;
+    if (!inBoard(nx, ny)) continue;
+    const p = b[idx(nx, ny)];
+    if (isBy(p) && typeOf(p) === B && !b[idx(x + dx / 2, y + dy / 2)]) return true;
+  }
+  // 兵/卒
+  const py = y + (by === 0 ? 1 : -1); // 红兵在下面往上走，黑卒在上面往下走
+  if (inBoard(x, py)) {
+    const p = b[idx(x, py)];
+    if (isBy(p) && typeOf(p) === P) return true;
+  }
+  const crossed = by === 0 ? y <= 4 : y >= 5;
+  if (crossed)
+    for (const dx of [-1, 1]) {
+      if (!inBoard(x + dx, y)) continue;
+      const p = b[idx(x + dx, y)];
+      if (isBy(p) && typeOf(p) === P) return true;
+    }
+  return false;
+}
+
+export function inCheck(b: number[], col: number): boolean {
+  const kp = findKing(b, col);
+  if (kp < 0) return true;
+  return attacked(b, kp, 1 - col) || kingsFacing(b);
+}
+
+const mk = (b: number[], f: number, t: number) => {
+  const cap = b[t];
+  b[t] = b[f];
+  b[f] = 0;
+  return cap;
+};
+const umk = (b: number[], f: number, t: number, cap: number) => {
+  b[f] = b[t];
+  b[t] = cap;
+};
+
+function safeAfter(b: number[], f: number, t: number, col: number): boolean {
+  const cap = mk(b, f, t);
+  const ok = !inCheck(b, col);
+  umk(b, f, t, cap);
+  return ok;
+}
+
+export function legalMoves(b: number[], from: number): number[] {
+  const p = b[from];
+  if (!p) return [];
+  const col = colorOf(p);
+  return pseudoMoves(b, from).filter((to) => safeAfter(b, from, to, col));
+}
+
+export function allLegal(b: number[], col: number): [number, number][] {
+  const out: [number, number][] = [];
+  for (let i = 0; i < 90; i++) {
+    const p = b[i];
+    if (!p || colorOf(p) !== col) continue;
+    for (const to of pseudoMoves(b, i)) if (safeAfter(b, i, to, col)) out.push([i, to]);
+  }
+  return out;
+}
+
+const VAL: Record<number, number> = { 1: 10000, 2: 200, 3: 200, 4: 450, 5: 1000, 6: 500, 7: 100 };
+
+function posBonus(t: number, x: number, y: number, col: number): number {
+  const fy = col === 0 ? 9 - y : y;
+  if (t === P) return fy >= 5 ? 60 + (fy - 5) * 20 : 0;
+  if (t === N || t === C) return 10 - Math.abs(x - 4) * 3;
+  if (t === R) return 10 - Math.abs(x - 4) * 2;
+  return 0;
+}
+
+export function evaluate(b: number[], col: number): number {
+  let s = 0;
+  for (let i = 0; i < 90; i++) {
+    const p = b[i];
+    if (!p) continue;
+    const t = typeOf(p);
+    const v = VAL[t] + posBonus(t, i % 9, (i / 9) | 0, colorOf(p));
+    s += colorOf(p) === col ? v : -v;
+  }
+  return s;
+}
+
+export function orderMoves(b: number[], col: number): [number, number][] {
+  const ms = allLegal(b, col);
+  ms.sort((m1, m2) => {
+    const c = (m: [number, number]) => (b[m[1]] ? VAL[typeOf(b[m[1]])] : 0);
+    return c(m2) - c(m1) || m1[0] - m2[0] || m1[1] - m2[1];
+  });
+  return ms;
+}
+
+function search(b: number[], col: number, depth: number, alpha: number, beta: number): number {
+  if (depth === 0) return evaluate(b, col);
+  const ms = orderMoves(b, col);
+  if (!ms.length) return -99000 - depth;
+  let best = -Infinity;
+  for (const [f, t] of ms) {
+    const cap = mk(b, f, t);
+    const v = -search(b, 1 - col, depth - 1, -beta, -alpha);
+    umk(b, f, t, cap);
+    if (v > best) best = v;
+    if (v > alpha) alpha = v;
+    if (alpha >= beta) break;
+  }
+  return best;
+}
+
+export function bestMove(b: number[], col: number, depth = 3): [number, number] | null {
+  const ms = orderMoves(b, col);
+  if (!ms.length) return null;
+  const bb = b.slice();
+  let best: [number, number] = ms[0];
+  let alpha = -Infinity;
+  for (const [f, t] of ms) {
+    const cap = mk(bb, f, t);
+    const v = -search(bb, 1 - col, depth - 1, -Infinity, -alpha);
+    umk(bb, f, t, cap);
+    if (v > alpha) {
+      alpha = v;
+      best = [f, t];
+    }
+  }
+  return best;
+}
+
+export interface XqState {
+  board: number[];
+  turn: number;
+  last: { from: number; to: number } | null;
+  moveNo: number;
+  quiet: number;
+  reps: Record<string, number>;
+  phase: 'play' | 'over';
+  winner: number; // -1 未定，0 红胜，1 黑胜，2 和棋
+  reason: string;
+  check: boolean;
+}
+
+const keyOf = (b: number[], turn: number) => b.join(',') + '|' + turn;
+
+export function create(_cfg: GameCfg): { state: XqState; flow: Flow } {
+  const st: XqState = {
+    board: START.slice(),
+    turn: 0,
+    last: null,
+    moveNo: 0,
+    quiet: 0,
+    reps: {},
+    phase: 'play',
+    winner: -1,
+    reason: '',
+    check: false,
+  };
+
+  function* run(): Flow {
+    st.reps[keyOf(st.board, st.turn)] = 1;
+    for (;;) {
+      const col = st.turn;
+      const legal = allLegal(st.board, col);
+      st.check = inCheck(st.board, col);
+      if (!legal.length) {
+        st.phase = 'over';
+        st.winner = 1 - col;
+        st.reason = st.check ? '绝杀' : '困毙';
+        yield say({ ev: 'over', winner: st.winner, reason: st.reason });
+        return;
+      }
+      const ans: any = yield ask({ t: 'move', seat: col, d: { check: st.check } });
+      const from = Array.isArray(ans) ? ans[0] : -1;
+      const to = Array.isArray(ans) ? ans[1] : -1;
+      let mv = legal.find(([f, t]) => f === from && t === to) || null;
+      if (!mv) mv = bestMove(st.board, col, 2) || legal[0];
+      const captured = st.board[mv[1]] !== 0;
+      st.board[mv[1]] = st.board[mv[0]];
+      st.board[mv[0]] = 0;
+      st.last = { from: mv[0], to: mv[1] };
+      st.moveNo++;
+      st.quiet = captured ? 0 : st.quiet + 1;
+      st.turn = 1 - col;
+      yield say({ ev: 'move', from: mv[0], to: mv[1], seat: col, no: st.moveNo });
+
+      const k = keyOf(st.board, st.turn);
+      st.reps[k] = (st.reps[k] || 0) + 1;
+      const oppLegal = allLegal(st.board, st.turn);
+      const oppCheck = inCheck(st.board, st.turn);
+      if (!oppLegal.length) {
+        st.phase = 'over';
+        st.winner = col;
+        st.reason = oppCheck ? '绝杀' : '困毙';
+        yield say({ ev: 'over', winner: st.winner, reason: st.reason });
+        return;
+      }
+      if (st.reps[k] >= 3) {
+        st.phase = 'over';
+        st.winner = 2;
+        st.reason = '三次重复局面';
+        yield say({ ev: 'over', winner: 2, reason: st.reason });
+        return;
+      }
+      if (st.quiet >= 120) {
+        st.phase = 'over';
+        st.winner = 2;
+        st.reason = '60回合无吃子';
+        yield say({ ev: 'over', winner: 2, reason: st.reason });
+        return;
+      }
+    }
+  }
+
+  return { state: st, flow: run() };
+}
+
+export function view(st: XqState, seat: number) {
+  return {
+    game: 'xiangqi',
+    board: st.board,
+    turn: st.turn,
+    seat,
+    last: st.last,
+    check: st.check,
+    phase: st.phase,
+    winner: st.winner,
+    reason: st.reason,
+  };
+}
+
+export const xiangqi: GameDef = {
+  id: 'xiangqi',
+  name: '象棋',
+  min: 2,
+  max: 2,
+  desc: '红先黑后，绝杀或困毙获胜',
+  create,
+  view,
+  ai: (st: XqState, a: Ask) => {
+    const m = bestMove(st.board, a.seat, 3);
+    return m ? m : [-1, -1];
+  },
+  auto: (st: XqState, a: Ask) => {
+    const m = bestMove(st.board, a.seat, 2) || orderMoves(st.board, a.seat)[0];
+    return m || [-1, -1];
+  },
+};

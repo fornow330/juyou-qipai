@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest';
+import { Session, type GameDef } from '../src/core/session';
+import { doudizhu3, doudizhu4, detect, genMoves, beats } from '../src/games/doudizhu/engine';
+
+export function playAll(def: GameDef, cfg: { seed: number; seats: number; opts?: any }, guard = 5000) {
+  const s = new Session(def, { seed: cfg.seed, seats: cfg.seats, opts: cfg.opts || {} });
+  let n = 0;
+  while (s.ask && n++ < guard) {
+    s.answer(def.ai(s.state, s.ask));
+  }
+  return s;
+}
+
+describe('斗地主', () => {
+  it('牌型识别', () => {
+    expect(detect([3])!.k).toBe('single');
+    expect(detect([3, 3])!.k).toBe('pair');
+    expect(detect([3, 3, 3])!.k).toBe('trio');
+    expect(detect([3, 3, 3, 4])!.k).toBe('trio1');
+    expect(detect([3, 3, 3, 4, 4])!.k).toBe('trio2');
+    expect(detect([3, 4, 5, 6, 7])!.k).toBe('straight');
+    expect(detect([3, 4, 5, 6])).toBe(null);
+    expect(detect([3, 3, 4, 4, 5, 5])!.k).toBe('pairseq');
+    expect(detect([3, 3, 3, 4, 4, 4])!.k).toBe('plane');
+    expect(detect([3, 3, 3, 4, 4, 4, 5, 6])!.k).toBe('plane1');
+    expect(detect([3, 3, 3, 4, 4, 4, 5, 5, 6, 6])!.k).toBe('plane2');
+    expect(detect([3, 3, 3, 3])!.k).toBe('bomb');
+    expect(detect([16, 17])!.k).toBe('rocket');
+    // 两张同样的王不算王炸：两副牌里它就是普通对子
+    expect(detect([16, 16])!.k).toBe('pair');
+    expect(detect([17, 17])!.k).toBe('pair');
+    expect(detect([16, 16, 17])).toBe(null);
+    expect(detect([16, 16, 17, 17])!.k).toBe('rocket');
+    expect(detect([14, 15, 16])).toBe(null);
+  });
+
+  it('压牌', () => {
+    expect(beats(detect([5])!, detect([6])!)).toBe(true);
+    expect(beats(detect([6])!, detect([5])!)).toBe(false);
+    expect(beats(detect([3, 4, 5, 6, 7])!, detect([4, 5, 6, 7, 8])!)).toBe(true);
+    expect(beats(detect([14])!, detect([3, 3, 3, 3])!)).toBe(true);
+    expect(beats(detect([3, 3, 3, 3])!, detect([16, 17])!)).toBe(true);
+  });
+
+  it('生成的都是合法牌型，且在手上', () => {
+    const hand = [0, 1, 2, 5, 9, 13, 17, 21, 25, 29, 33, 37, 41, 45, 49, 52, 53];
+    const rank = hand.map((c) => (c === 52 ? 16 : c === 53 ? 17 : 3 + Math.floor(c / 4)));
+    const moves = genMoves(hand, rank);
+    expect(moves.length).toBeGreaterThan(5);
+    for (const m of moves) {
+      expect(m.cards.every((c) => hand.includes(c))).toBe(true);
+      expect(detect(m.cards.map((c) => rank[c]))).not.toBeNull();
+    }
+  });
+
+  it('三人 200 局跑得完、分数和为 0', () => {
+    for (let i = 0; i < 200; i++) {
+      const s = playAll(doudizhu3, { seed: i * 7 + 1, seats: 3 });
+      expect(s.over).toBe(true);
+      const tot = (s.state.result || []).reduce((a: number, x: any) => a + x.score, 0);
+      expect(tot).toBe(0);
+    }
+  });
+
+  it('四人 100 局跑得完', () => {
+    for (let i = 0; i < 100; i++) {
+      const s = playAll(doudizhu4, { seed: i * 13 + 3, seats: 4 });
+      expect(s.over).toBe(true);
+      const tot = (s.state.result || []).reduce((a: number, x: any) => a + x.score, 0);
+      expect(tot).toBe(0);
+    }
+  });
+});

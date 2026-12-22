@@ -1,0 +1,203 @@
+import type { Ctx } from '../app';
+import { SUITS, suitOf, tileName } from '../../games/mahjong/engine';
+
+let sel: number[] = [];
+let lastQid = -1;
+let shownOver = false;
+
+const COLORS = ['#f3e3c2', '#cfe6f5', '#d8f0d0'];
+const DIR_TXT = ['下家', '对家', '上家'];
+
+function tileHtml(t: number, cls = '', idx = -1) {
+  const s = suitOf(t);
+  const di = idx >= 0 ? ` data-i="${idx}"` : '';
+  return `<div class="tile ${cls}" data-tile="${t}"${di} style="background:linear-gradient(180deg,#fffdf6,${COLORS[s]})">${tileName(t)}</div>`;
+}
+
+export function renderMj(el: HTMLElement, c: Ctx) {
+  const v = c.view;
+  const ask = c.ask;
+  if (ask && ask.qid !== lastQid) {
+    lastQid = ask.qid;
+    sel = [];
+  }
+  const me = c.mySeat;
+  const myTurnQ = !!ask && ask.t === 'turn' && ask.seat === me;
+  const claimQ = !!ask && ask.t === 'claim' && ask.seat === me;
+  const swapQ = !!ask && ask.t === 'swap' && ask.seat === me;
+  const queQ = !!ask && ask.t === 'que' && ask.seat === me;
+
+  // 对家
+  const opps = [1, 2, 3]
+    .map((k) => {
+      const s = (me + k) % 4;
+      const st = c.table.seats[s];
+      const cnt = v.hand && s === me ? v.hand.length : (v.counts ? v.counts[s] : 0);
+      const huN = v.huN ? v.huN[s] : 0;
+      return `<div class="opp ${v.turn === s ? 'turn' : ''}">
+        <div class="nm">${esc(st?.name || `座位${s}`)}</div>
+        <div class="meta">剩 ${cnt} 张${huN ? ` · 胡 ${huN} 次` : ''}${v.missing[s] >= 0 ? ` · 缺${SUITS[v.missing[s]]}` : ''}</div>
+      </div>`;
+    })
+    .join('');
+
+  // 四家牌河
+  const rivers = [0, 1, 2, 3]
+    .map((s) => {
+      const st = c.table.seats[s];
+      const tiles = (v.discards[s] || []).slice(-24).map((t: number) => tileHtml(t, 'mini')).join('');
+      return `<div class="priver">
+        <div class="who"><span>${s === me ? '我' : esc(st?.name || `座位${s}`)}</span><span>${v.huN && v.huN[s] ? `胡${v.huN[s]}` : ''}</span></div>
+        <div>${tiles}</div>
+      </div>`;
+    })
+    .join('');
+
+  const myMelds = (v.melds[me] || [])
+    .map((m: any) => `<span class="meld">${[0, 1, 2].map(() => tileHtml(m.tile, 'mini')).join('')}${m.t === 'angang' ? tileHtml(m.tile, 'mini') : ''}</span>`)
+    .join('');
+
+  const hand: number[] = v.hand || [];
+  const drawn = v.turn === me ? v.drawn : -1;
+  // 手牌按牌面排序显示，但选择记的是原始下标，所以三张一样的牌能各选各的
+  const idxHand = hand.map((t, i) => [t, i] as [number, number]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const handHtml = idxHand
+    .map(([t, i]) => tileHtml(t, swapQ && sel.includes(i) ? 'sel' : '', i))
+    .join('');
+  // 13/14 张时牌要窄一点，不然最后一张会被挤到屏幕外
+  const tight = idxHand.length > 12 ? ' tight' : '';
+
+  let actions = '';
+  if (swapQ) {
+    actions = `<button class="btn" data-swap ${sel.length === 3 ? '' : 'disabled'}>换这三张</button>`;
+  } else if (queQ) {
+    actions = [0, 1, 2]
+      .map((s) => `<button class="btn ${sel[0] === s ? '' : 'ghost'}" data-que="${s}">缺${SUITS[s]}（${hand.filter((t) => suitOf(t) === s).length}张）</button>`)
+      .join('');
+  } else if (myTurnQ) {
+    const canHu = ask.d?.canHu;
+    const gangList: number[] = [];
+    const cnt: Record<number, number> = {};
+    for (const t of hand) cnt[t] = (cnt[t] || 0) + 1;
+    for (const t of Object.keys(cnt)) if (cnt[+t] === 4) gangList.push(+t);
+    actions = `
+      ${canHu ? '<button class="btn" data-hu>胡</button>' : ''}
+      ${gangList.map((t) => `<button class="btn ghost" data-gang="${t}">杠 ${tileName(t)}</button>`).join('')}
+      <span class="logline">点一张牌打出去</span>`;
+  } else if (claimQ) {
+    const d = ask.d || {};
+    actions = `
+      ${d.canHu ? '<button class="btn" data-claim="hu">胡</button>' : ''}
+      ${d.canGang ? '<button class="btn ghost" data-claim="gang">杠</button>' : ''}
+      ${d.canPeng ? '<button class="btn ghost" data-claim="peng">碰</button>' : ''}
+      <button class="btn ghost" data-claim="pass">过</button>`;
+  }
+
+  const tip = !ask
+    ? '等待…'
+    : swapQ
+      ? `换三张（换给${DIR_TXT[v.dir] ?? '下家'}）：选 3 张同一花色（${sel.map((i) => tileName(hand[i])).join(' ')}）`
+      : queQ
+        ? '定缺：选一门打完再胡'
+        : myTurnQ
+          ? `轮到你${drawn >= 0 ? `（摸到 ${tileName(drawn)}）` : ''}`
+          : `等 ${esc(c.table.seats[ask.seat]?.name || '')}…`;
+
+  el.innerHTML = `<div class="tablewrap">
+    <div class="opps">${opps}</div>
+    <div class="mj">
+      <div class="river">${rivers}</div>
+      <div class="melds">${myMelds}</div>
+      <div class="myrow${tight}">${handHtml}</div>
+      <div class="tip">${tip}${v.missing[me] >= 0 ? ` · 我缺${SUITS[v.missing[me]]}` : ''}${v.lastDiscard ? ` · 上家打 ${tileName(v.lastDiscard.tile)}` : ''} · 牌墙 ${v.wall}</div>
+      <div class="actions">${actions}</div>
+    </div>
+  </div>`;
+
+  el.querySelectorAll('.myrow [data-tile]').forEach((n) => {
+    const el2 = n as HTMLElement;
+    const t = Number(el2.dataset.tile);
+    const i = Number(el2.dataset.i);
+    el2.onclick = () => {
+      if (swapQ) {
+        if (sel.includes(i)) sel = sel.filter((x) => x !== i);
+        else if (sel.length < 3 && (sel.length === 0 || suitOf(hand[sel[0]]) === suitOf(hand[i]))) sel.push(i);
+        else c.toast('三张要同一花色');
+        renderMj(el, c);
+        return;
+      }
+      if (myTurnQ) {
+        c.answer({ a: 'discard', t });
+        return;
+      }
+    };
+  });
+  const sw = el.querySelector('[data-swap]') as HTMLElement | null;
+  if (sw)
+    sw.onclick = () => {
+      if (sel.length !== 3) return c.toast('选 3 张同一花色');
+      const a = sel.map((i) => hand[i]);
+      sel = [];
+      c.answer(a);
+    };
+  el.querySelectorAll('[data-que]').forEach((n) => {
+    (n as HTMLElement).onclick = () => c.answer(Number((n as HTMLElement).dataset.que));
+  });
+  const hu = el.querySelector('[data-hu]') as HTMLElement | null;
+  if (hu) hu.onclick = () => c.answer({ a: 'hu' });
+  el.querySelectorAll('[data-gang]').forEach((n) => {
+    (n as HTMLElement).onclick = () => c.answer({ a: 'gang', t: Number((n as HTMLElement).dataset.gang) });
+  });
+  el.querySelectorAll('[data-claim]').forEach((n) => {
+    (n as HTMLElement).onclick = () => c.answer({ a: (n as HTMLElement).dataset.claim });
+  });
+
+  if (v.phase === 'over' && !shownOver) {
+    shownOver = true;
+    overlay(c, v);
+  }
+}
+
+function overlay(c: Ctx, v: any) {
+  const rows = [0, 1, 2, 3]
+    .slice()
+    .sort((a, b) => v.scores[b] - v.scores[a])
+    .map((s) => {
+      const w = v.wins.filter((x: any) => x.seat === s);
+      return `<div class="res"><span class="${v.scores[s] > 0 ? 'win' : ''}">${esc(c.table.seats[s]?.name || `座位${s}`)}${w.length ? `（胡${w.length}次）` : ''}</span><span>${v.scores[s] > 0 ? '+' : ''}${v.scores[s]}</span></div>`;
+    })
+    .join('');
+  const wins = v.wins
+    .map((w: any) => {
+      const win = esc(c.table.seats[w.seat]?.name || `座位${w.seat}`);
+      const from = esc(c.table.seats[w.from]?.name || '');
+      const names = w.names.filter((x: string) => x !== '自摸').join('·');
+      return `<div class="chatline">${w.from < 0 ? `${win} 自摸` : `${from} 点炮 → ${win}`}${names ? ` · ${names}` : ''} · ${w.points}分</div>`;
+    })
+    .join('');
+  const div = document.createElement('div');
+  div.className = 'overlay';
+  div.innerHTML = `<div class="card2">
+    <h2>本局结束</h2>
+    <div style="margin:8px 0">${rows}</div>
+    <div style="text-align:left;max-height:30vh;overflow:auto">${wins || '<div class="sub">流局，没人胡</div>'}</div>
+    ${c.table.mode !== 'guest' ? '<div style="height:12px"></div><button class="btn" data-again>再来一局</button>' : '<div class="sub">等房主开下一局</div>'}
+    <div style="height:10px"></div>
+    <button class="btn ghost sm" data-close>看看牌</button>
+  </div>`;
+  document.body.appendChild(div);
+  div.onclick = (e) => {
+    const t = e.target as HTMLElement;
+    if (t.dataset?.again) {
+      div.remove();
+      shownOver = false;
+      c.table.restart({ seed: (Date.now() % 100000) + 13, seats: 4, opts: {} });
+    } else if (t.dataset?.close || t === div) {
+      div.remove();
+    }
+  };
+}
+
+function esc(s: any) {
+  return String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);
+}

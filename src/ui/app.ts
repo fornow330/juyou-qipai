@@ -1,0 +1,468 @@
+import { Table, allGames, defById, myName, newId, type Seat } from '../net/table';
+import type { GameDef } from '../core/session';
+import { renderDdz } from './games/ddz';
+import { renderXq } from './games/xq';
+import { renderJq } from './games/jq';
+import { renderMj } from './games/mj';
+
+const ICONS: Record<string, string> = { ddz3: '🃏', ddz4: '🃏', xiangqi: '♟', junqi: '🎖', majiang: '🀄' };
+
+export interface Ctx {
+  table: Table;
+  view: any;
+  ask: any;
+  mySeat: number;
+  def: GameDef;
+  answer(p: any): void;
+  toast(msg: string): void;
+}
+
+export class App {
+  root: HTMLElement;
+  table: Table | null = null;
+  def: GameDef | null = null;
+  name = myName() || '';
+  screen: 'home' | 'room' | 'game' = 'home';
+  code = '';
+  busy = false;
+  toastMsg = '';
+  private off: (() => void) | null = null;
+  private toastTimer: any = null;
+
+  constructor(root: HTMLElement) {
+    this.root = root;
+  }
+
+  boot() {
+    (window as any).__qipai = this;
+    this.render();
+    window.addEventListener('beforeunload', () => this.table?.leave());
+  }
+
+  /** 挂上一张桌子：桌子自己知道玩什么时把 def 同步给界面 */
+  attach(t: Table) {
+    this.off?.();
+    this.off = t.on(() => {
+      if (t.def) this.def = t.def;
+      this.render();
+    });
+    this.table = t;
+    if (t.def) this.def = t.def;
+  }
+
+  toast(msg: string) {
+    this.toastMsg = msg;
+    clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => {
+      this.toastMsg = '';
+      this.render();
+    }, 2200);
+    this.render();
+  }
+
+  /* ---------------- 首页 ---------------- */
+
+  home() {
+    const games = dedupeGames();
+    return `
+      <p class="sub">斗地主 · 四人斗地主 · 军棋 · 象棋 · 血流成河换三张。朋友各用自己的手机，同一局锁步联机。</p>
+      <div class="grid">
+        ${games
+          .map(
+            (g) => `
+          <button class="gamecard" data-act="pick" data-id="${g.id}">
+            <span class="ic">${ICONS[g.id] || '🎲'}</span>
+            <span>
+              <span class="nm">${g.name}</span>
+              <span class="ds">${g.desc} · ${g.min === g.max ? `${g.min} 人` : `${g.min}–${g.max} 人`}</span>
+            </span>
+          </button>`,
+          )
+          .join('')}
+      </div>
+      <div class="panel" style="margin-top:14px">
+        <div class="row">
+          <input class="txt" id="join-code" inputmode="numeric" maxlength="4" placeholder="输入 4 位房间码" />
+          <button class="btn" data-act="join">加入</button>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <input class="txt" id="my-name" maxlength="8" placeholder="你的名字" value="${esc(this.name)}" />
+          <button class="btn ghost" data-act="rules">规则 / 联机</button>
+        </div>
+      </div>
+      <div class="footer">联机方式同 rich4-renew-app 派对模式：锁步同步，只传回答</div>`;
+  }
+
+  /* ---------------- 房间 ---------------- */
+
+  room() {
+    const t = this.table!;
+    const def = this.def;
+    if (!def)
+      return `<div class="h1">正在进房…</div><p class="sub">正在等房主回话，稍等一下</p>
+        <div class="actions"><button class="btn ghost" data-act="leave">退出</button></div>`;
+    const isHost = t.mode === 'host';
+    const need = def.min;
+    const seats: Seat[] = t.seats;
+    const cells: string[] = [];
+    for (let i = 0; i < def.max; i++) {
+      const s = seats[i];
+      if (!s) {
+        cells.push(`<div class="seat empty" data-act="${isHost ? 'addbot' : ''}">${isHost ? '＋ 加电脑' : '空位'}</div>`);
+      } else {
+        const me = s.id === t.id;
+        cells.push(`<div class="seat ${me ? 'me' : ''}">
+          <div><b>${esc(s.name)}</b> ${i === 0 ? '<span class="tag">房主</span>' : ''}</div>
+          <div class="tag">${s.ai ? '电脑' : me ? '我' : s.away ? '断线中' : '在线'}</div>
+        </div>`);
+      }
+    }
+    const canStart = seats.filter((s) => !s.ai).length >= 1;
+    return `
+      <div class="h1">${def.name}</div>
+      <p class="sub">${def.desc}</p>
+      <div class="panel">
+        <div class="row">
+          <span class="tag" style="color:var(--muted);font-size:12px">房间码</span>
+          <span class="code" style="flex:1">${esc(t.hostCode || this.code || '----')}</span>
+          <button class="btn sm ghost" data-act="copy">复制</button>
+        </div>
+        <div class="seats" style="margin-top:12px">${cells.join('')}</div>
+        <div class="row" style="margin-top:14px">
+          ${
+            isHost
+              ? `<button class="btn" data-act="start" ${canStart ? '' : 'disabled'}>开始游戏</button>
+                 <button class="btn ghost" data-act="fill">电脑补满</button>`
+              : `<span class="tag">等房主开始…</span>`
+          }
+          <span style="flex:1"></span>
+          <button class="btn ghost sm" data-act="leave">退出</button>
+        </div>
+      </div>
+      <div class="panel" style="margin-top:12px">
+        <div class="chatline">把房间码告诉朋友，他在这台手机上输入即可加入；空位会由电脑补上。</div>
+      </div>
+      ${this.chatBtn()}`;
+  }
+
+  /* ---------------- 牌桌 ---------------- */
+
+  game() {
+    const t = this.table!;
+    const def = this.def!;
+    const s = t.session!;
+    const mySeat = t.mode === 'guest' ? t.mySeat : t.mode === 'local' ? t.actingSeat() : t.mySeat;
+    const ctx: Ctx = {
+      table: t,
+      view: def.view(s.state, mySeat),
+      ask: s.ask,
+      mySeat,
+      def,
+      answer: (p: any) => t.answer(p),
+      toast: (m: string) => this.toast(m),
+    };
+    return `
+      <div class="top" style="padding:6px 2px">
+        <span class="brand">${def.name}</span>
+        ${t.mode !== 'solo' && t.mode !== 'local' ? `<span class="pill">房间 ${esc(t.hostCode || this.code)}</span>` : '<span class="pill">单机</span>'}
+        <span class="spacer"></span>
+        <span class="pill" data-act="net">${t.mode === 'guest' ? (t.connected ? '在线' : '重连中') : t.mode === 'host' ? '房主' : '本机'}${t.rtt != null ? ` · ${t.rtt}ms` : ''}</span>
+        <button class="btn sm ghost" data-act="leave">退出</button>
+      </div>
+      <div id="gameroot" style="flex:1;display:flex;flex-direction:column;min-height:0"></div>
+      ${this.chatBtn()}`;
+  }
+
+  chatBtn() {
+    const t = this.table;
+    const n = t ? t.chat.length : 0;
+    return `<div class="actions" style="padding-top:6px">
+      <button class="btn sm ghost" data-act="chat">💬 聊天${n ? ` (${n})` : ''}</button>
+      <button class="btn sm ghost" data-act="rules">规则</button>
+    </div>`;
+  }
+
+  /* ---------------- 渲染 ---------------- */
+
+  render() {
+    const t = this.table;
+    if (t && t.session && !this.def) return;
+    if (t && t.session) this.screen = 'game';
+    else if (t) this.screen = 'room';
+    else this.screen = 'home';
+
+    let body = '';
+    if (this.screen === 'home') body = this.home();
+    else if (this.screen === 'room') body = this.room();
+    else body = this.game();
+
+    this.root.innerHTML = `
+      ${this.screen === 'game' ? '' : `<div class="top"><span class="brand">聚友棋牌</span><span class="spacer"></span><span class="pill">${this.busy ? '连接中…' : '好友局'}</span></div>`}
+      <main>${body}</main>
+      ${this.toastMsg ? `<div class="toast">${esc(this.toastMsg)}</div>` : ''}`;
+
+    if (this.screen === 'game' && t) {
+      const el = this.root.querySelector('#gameroot') as HTMLElement | null;
+      if (el) {
+        const def = this.def!;
+        const mySeat = t.mode === 'guest' ? t.mySeat : t.mode === 'local' ? t.actingSeat() : t.mySeat;
+        const ctx: Ctx = {
+          table: t,
+          view: def.view(t.session!.state, mySeat),
+          ask: t.session!.ask,
+          mySeat,
+          def,
+          answer: (p: any) => t.answer(p),
+          toast: (m: string) => this.toast(m),
+        };
+        const render = def.id.startsWith('ddz') ? renderDdz : def.id === 'xiangqi' ? renderXq : def.id === 'junqi' ? renderJq : renderMj;
+        el.innerHTML = '';
+        render(el, ctx);
+      }
+    }
+    this.bind();
+  }
+
+  bind() {
+    this.root.querySelectorAll('[data-act]').forEach((n) => {
+      const el = n as HTMLElement;
+      el.onclick = (ev) => {
+        ev.stopPropagation();
+        const act = el.dataset.act!;
+        this.action(act, el);
+      };
+    });
+  }
+
+  async action(act: string, el: HTMLElement) {
+    switch (act) {
+      case 'pick': {
+        const g = defById(el.dataset.id!);
+        if (!g) return;
+        this.pickGame(g);
+        break;
+      }
+      case 'join': {
+        const code = (this.root.querySelector('#join-code') as HTMLInputElement)?.value.trim() || '';
+        if (!/^\d{4}$/.test(code)) return this.toast('请输入 4 位房间码');
+        this.saveName();
+        this.busy = true;
+        this.render();
+        const t = new Table(null, [], null, 'guest');
+        this.off?.();
+        this.off = t.on(() => {
+          if (t.def) this.def = t.def;
+          this.render();
+        });
+        this.table = t;
+        try {
+          await t.joinRoom(code, this.name || '玩家');
+          this.code = code;
+          if (t.def) this.def = t.def;
+          this.toast('已进房间，等房主开始');
+        } catch (e: any) {
+          this.table = null;
+          this.toast(e?.message || '连接失败');
+        } finally {
+          this.busy = false;
+          this.render();
+        }
+        break;
+      }
+      case 'solo': {
+        const g = this.def!;
+        this.saveName();
+        const seats: Seat[] = [{ id: newId(), name: this.name || '我', ai: false, away: false }];
+        for (let i = 1; i < g.min; i++) seats.push({ id: 'ai' + i, name: `电脑${i}`, ai: true, away: false });
+        const t = new Table(g, seats, { seed: (Date.now() % 100000) + 1, seats: seats.length, opts: {} }, 'solo');
+        this.attach(t);
+        this.render();
+        break;
+      }
+      case 'host': {
+        const g = this.def!;
+        this.saveName();
+        const code = String(1000 + Math.floor(Math.random() * 9000));
+        const seats: Seat[] = [{ id: newId(), name: this.name || '房主', ai: false, away: false }];
+        const t = new Table(g, seats, null, 'host');
+        t.hostCode = code;
+        this.attach(t);
+        this.code = code;
+        this.busy = true;
+        this.render();
+        try {
+          await t.hostRoom(code);
+          this.toast(`房间 ${code} 已开好`);
+        } catch (e: any) {
+          this.table = null;
+          this.toast(e?.message || '开房失败，检查网络');
+        } finally {
+          this.busy = false;
+          this.render();
+        }
+        break;
+      }
+      case 'addbot': {
+        const t = this.table!;
+        const max = this.def!.max;
+        if (t.seats.length >= max) return this.toast('最多这么多人了');
+        let i = t.seats.length;
+        t.setSeats([...t.seats, { id: 'ai' + Date.now(), name: `电脑${i}`, ai: true, away: false }]);
+        break;
+      }
+      case 'fill': {
+        const t = this.table!;
+        const max = this.def!.max;
+        const seats = t.seats.slice();
+        while (seats.length < max) seats.push({ id: 'ai' + Date.now() + seats.length, name: `电脑${seats.length}`, ai: true, away: false });
+        t.setSeats(seats);
+        break;
+      }
+      case 'start': {
+        const t = this.table!;
+        const g = this.def!;
+        const seats = t.seats.slice();
+        while (seats.length < g.min) seats.push({ id: 'ai' + Date.now() + seats.length, name: `电脑${seats.length}`, ai: true, away: false });
+        if (seats.length !== g.max) seats.length = g.max;
+        for (let i = 0; i < seats.length; i++) if (!seats[i]) seats[i] = { id: 'ai' + i + Date.now(), name: `电脑${i}`, ai: true, away: false };
+        t.setSeats(seats);
+        t.start({ seed: (Date.now() % 100000) + 1, seats: seats.length, opts: {} });
+        break;
+      }
+      case 'copy': {
+        try {
+          await navigator.clipboard.writeText(this.table?.hostCode || this.code);
+          this.toast('房间码已复制');
+        } catch {
+          this.toast('复制失败，手动记一下');
+        }
+        break;
+      }
+      case 'leave': {
+        this.leaveTable();
+        break;
+      }
+      case 'chat':
+        this.openChat();
+        break;
+      case 'rules':
+        this.openRules();
+        break;
+      case 'net':
+        this.toast(this.netInfo());
+        break;
+    }
+  }
+
+  pickGame(g: GameDef) {
+    this.def = g;
+    const sheet = document.createElement('div');
+    sheet.className = 'sheet';
+    sheet.innerHTML = `<div class="inner">
+      <h3>${g.name}</h3>
+      <p class="sub">${g.desc} · ${g.max} 个座位</p>
+      <div class="grid">
+        <button class="btn" data-x="solo">单机练习（电脑补满）</button>
+        <button class="btn ghost" data-x="host">创建房间（给朋友房间码）</button>
+      </div>
+      <div class="footer">朋友那边用首页的「加入」输入房间码</div>
+    </div>`;
+    document.body.appendChild(sheet);
+    sheet.onclick = (e) => {
+      const x = (e.target as HTMLElement).dataset?.x;
+      if (x) {
+        sheet.remove();
+        if (x === 'solo') this.action('solo', document.body);
+        if (x === 'host') this.action('host', document.body);
+      } else if (e.target === sheet) sheet.remove();
+    };
+  }
+
+  saveName() {
+    const el = this.root.querySelector('#my-name') as HTMLInputElement | null;
+    if (el) {
+      this.name = [...el.value.replace(/[<>&"'`\\]/g, '').trim()].slice(0, 8).join('');
+      localStorage.setItem('qipai.name', this.name);
+    }
+  }
+
+  leaveTable() {
+    this.table?.leave();
+    this.off?.();
+    this.off = null;
+    this.table = null;
+    this.screen = 'home';
+    this.render();
+  }
+
+  netInfo() {
+    const t = this.table!;
+    if (t.mode === 'solo') return '单机，不联网';
+    if (t.mode === 'local') return '同一台手机轮流下';
+    return `房间 ${t.hostCode || this.code} · ${t.mode === 'host' ? '你是房主（居中转发）' : '你是玩家'} · 延迟 ${t.rtt ?? '—'}ms`;
+  }
+
+  openChat() {
+    const t = this.table;
+    if (!t) return;
+    const sheet = document.createElement('div');
+    sheet.className = 'sheet';
+    const draw = () => {
+      const lines = t.chat
+        .slice(-40)
+        .map((l) => `<div class="chatline"><b>${esc(l.name)}</b>：${esc(l.text)}</div>`)
+        .join('');
+      sheet.innerHTML = `<div class="inner">
+        <h3>聊天</h3>
+        <div id="chatlines" style="max-height:38vh;overflow:auto">${lines || '<div class="sub">还没有人说话</div>'}</div>
+        <div class="chips">${['你好！', '快点啦～', '哈哈哈', '好牌！', '再来一局', '稍等'].map((x) => `<button class="chip" data-say="${x}">${x}</button>`).join('')}</div>
+        <div class="row">
+          <input class="txt" id="chat-in" maxlength="40" placeholder="说点什么…" />
+          <button class="btn sm" data-send>发送</button>
+        </div>
+        <div style="height:14px"></div>
+      </div>`;
+      sheet.onclick = (e) => {
+        const el = e.target as HTMLElement;
+        if (el.dataset?.say) t.sendChat(el.dataset.say);
+        else if (el.closest('[data-send]')) {
+          const inp = sheet.querySelector('#chat-in') as HTMLInputElement;
+          t.sendChat(inp.value);
+          inp.value = '';
+        } else if (el === sheet) sheet.remove();
+        setTimeout(draw, 0);
+      };
+    };
+    draw();
+    document.body.appendChild(sheet);
+  }
+
+  openRules() {
+    const sheet = document.createElement('div');
+    sheet.className = 'sheet';
+    sheet.innerHTML = `<div class="inner">
+      <h3>规则与联机</h3>
+      <p class="sub" style="margin-bottom:10px">同一局的每台手机跑同一份局面，只用同一个随机种子；游戏每问一个问题就编号，轮到谁的手机回答就发出去，别人的手机等到这个编号的回答再继续。房主居中转发并保存全部回答，掉线回来把错过的补给他。</p>
+      <div class="chatline"><b>斗地主</b>：54 张，叫分 1–3，炸弹翻倍，地主对两农。</div>
+      <div class="chatline"><b>四人斗地主</b>：两副 108 张，地主 33 张对三农，四张同点即炸弹。</div>
+      <div class="chatline"><b>象棋</b>：红先黑后，绝杀、困毙判负，三次重复局面或 60 回合无吃子作和。</div>
+      <div class="chatline"><b>军棋</b>：25 子暗棋，行营不可被吃；地雷只有工兵能挖，别的棋子碰上去自己死、雷还在；炸弹同归于尽；司令阵亡后军旗亮明；夺得军旗或对方无子可动获胜。</div>
+      <div class="chatline"><b>血流成河·换三张</b>：108 张，换三张（换给下家/对家/上家）→ 定缺 → 碰杠胡。胡牌不退场，接着摸打，一手牌可以多次胡，一炮也能多响，一直打到牌墙摸完。</div>
+      <div style="height:10px"></div>
+      <button class="btn" data-close>知道了</button>
+      <div style="height:10px"></div>
+    </div>`;
+    document.body.appendChild(sheet);
+    sheet.onclick = (e) => {
+      if ((e.target as HTMLElement).dataset?.close || e.target === sheet) sheet.remove();
+    };
+  }
+}
+
+function dedupeGames() {
+  return allGames();
+}
+
+function esc(s: any) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+}

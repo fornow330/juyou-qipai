@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest';
+import { Session } from '../src/core/session';
+import { mahjong, canFormWin, canHu, tileName } from '../src/games/mahjong/engine';
+
+describe('麻将', () => {
+  it('胡牌牌型', () => {
+    const t = (arr: string[]) => arr.map((s) => (({ 万: 0, 筒: 9, 条: 18 } as any)[s[1]] as number) + Number(s[0]) - 1);
+    expect(canFormWin(t(['1万','2万','3万','4万','5万','6万','7万','8万','9万','1筒','1筒','1筒','2筒','2筒']), 0)).toBe(true);
+    expect(canFormWin(t(['1万','2万','3万','4万','5万','6万','7万','8万','9万','1筒','2筒','3筒','4筒','5筒']), 0)).toBe(false);
+    // 七对
+    expect(canFormWin(t(['1万','1万','2万','2万','3万','3万','4万','4万','5万','5万','6万','6万','7万','7万']), 0)).toBe(true);
+  });
+  it('缺门没打完不能胡', () => {
+    const t = (arr: string[]) => arr.map((s) => (({ 万: 0, 筒: 9, 条: 18 } as any)[s[1]] as number) + Number(s[0]) - 1);
+    const hand = t(['1万','2万','3万','4万','5万','6万','7万','8万','9万','1筒','1筒','1筒','2筒','2筒']);
+    expect(canHu(hand, [], 2)).toBe(true);
+    expect(canHu(hand, [], 0)).toBe(false);
+  });
+  it('20 局都能跑完', () => {
+    for (let i = 0; i < 20; i++) {
+      const s = new Session(mahjong, { seed: 200 + i * 37, seats: 4, opts: {} });
+      let n = 0;
+      while (s.ask && n++ < 3000) s.answer(mahjong.ai(s.state, s.ask));
+      expect(s.over).toBe(true);
+      const sum = s.state.scores.reduce((a: number, b: number) => a + b, 0);
+      expect(sum).toBe(0);
+    }
+  }, 60000);
+  it('血流成河：胡了不退场，可以多次胡，牌墙摸完才收局', () => {
+    let sawMulti = 0;
+    for (let i = 0; i < 25; i++) {
+      const s = new Session(mahjong, { seed: 300 + i * 13, seats: 4, opts: {} });
+      let n = 0;
+      while (s.ask && n++ < 3000) s.answer(mahjong.ai(s.state, s.ask));
+      expect(s.over).toBe(true);
+      // 没有人会被标成“已胡退出”
+      expect(s.state.out.every((x: boolean) => !x)).toBe(true);
+      expect(s.state.wall.length).toBe(0);
+      const per = [0, 1, 2, 3].map((k) => s.state.wins.filter((w: any) => w.seat === k).length);
+      if (per.some((x) => x > 1)) sawMulti++;
+    }
+    expect(sawMulti).toBeGreaterThan(5);
+  }, 60000);
+});

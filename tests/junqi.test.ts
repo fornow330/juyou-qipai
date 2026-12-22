@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'vitest';
+import { Session } from '../src/core/session';
+import { junqi, randomSetup, isCamp, isRail, legalMoves, cell, ownCells, T } from '../src/games/junqi/engine';
+import { create } from '../src/games/junqi/engine';
+import { rng } from '../src/core/rng';
+
+describe('军棋', () => {
+  it('布局合法：25 子、都在自己半边、军旗在大本营', () => {
+    for (let s = 0; s < 2; s++)
+      for (let i = 0; i < 20; i++) {
+        const list = randomSetup(rng(i * 31 + s), s);
+        expect(list.length).toBe(25);
+        const mine = new Set(ownCells(s).filter((c) => !isCamp(c)));
+        expect(list.every((p) => mine.has(p.c))).toBe(true);
+        expect(new Set(list.map((p) => p.c)).size).toBe(25);
+      }
+  });
+  it('铁路格判断', () => {
+    expect(isRail(cell(0, 0))).toBe(true);
+    expect(isRail(cell(2, 5))).toBe(true);
+    expect(isRail(cell(1, 0))).toBe(false);
+  });
+  it('开局后两边都有棋可走', () => {
+    const s = new Session(junqi, { seed: 9, seats: 2, opts: {} });
+    let n = 0;
+    while (s.ask && n++ < 400) s.answer(junqi.ai(s.state, s.ask));
+    expect(n).toBeGreaterThan(10);
+  });
+  it('30 局都能收局', () => {
+    for (let i = 0; i < 30; i++) {
+      const s = new Session(junqi, { seed: 100 + i * 17, seats: 2, opts: {} });
+      let n = 0;
+      while (s.ask && n++ < 800) s.answer(junqi.ai(s.state, s.ask));
+      expect(s.over).toBe(true);
+      expect(s.state.phase).toBe('over');
+    }
+  }, 60000);
+  it('非工兵踩雷：自己死、地雷留下；工兵挖雷：雷没了', () => {
+    // 手工把对局推到“该红方走”的位置，再换上自己摆的小局面
+    function setup() {
+      const g: any = create({ seed: 1, seats: 2, opts: {} });
+      g.flow.next(); // 问红方布阵
+      g.flow.next(randomSetup(rng(1), 0));
+      g.flow.next(); // 问黑方布阵
+      g.flow.next(randomSetup(rng(2), 1));
+      g.flow.next(); // say ready(seat1)
+      return g;
+    }
+    function runAtk(atk: number) {
+      const g = setup();
+      const st = g.state;
+      st.pieces = [
+        { o: 1, t: T.Dilei, c: cell(2, 1), dead: false, rev: false },
+        { o: 1, t: T.Siling, c: cell(0, 10), dead: false, rev: false },
+        { o: 0, t: T.Siling, c: cell(4, 10), dead: false, rev: false },
+        { o: 1, t: T.Junqi, c: cell(1, 0), dead: false, rev: false },
+        { o: 1, t: T.Lianzhang, c: cell(3, 4), dead: false, rev: false },
+      ];
+      st.turn = 0;
+      // 找一个能走到 (2,1) 的本方空位放攻击子
+      let from = -1;
+      for (const c of ownCells(0)) {
+        if (c === cell(2, 1) || isCamp(c)) continue;
+        st.pieces.push({ o: 0, t: atk, c, dead: false, rev: false });
+        if (legalMoves(st, 0).some((m) => m.from === c && m.to === cell(2, 1))) {
+          from = c;
+          break;
+        }
+        st.pieces.pop();
+      }
+      expect(from).toBeGreaterThanOrEqual(0);
+      g.flow.next(); // 问红方走子（此时才按新局算合法步）
+      const step = g.flow.next({ from, to: cell(2, 1) }); // 走子
+      const mine = st.pieces.find((p: any) => p.t === T.Dilei);
+      const attacker = st.pieces.find((p: any) => p.t === atk && p.o === 0);
+      return { mine, attacker };
+    }
+    const a = runAtk(T.Lvzhang);
+    expect(a.attacker.dead).toBe(true);
+    expect(a.mine.dead).toBe(false);
+    const b = runAtk(T.Gongbing);
+    expect(b.attacker.dead).toBe(false);
+    expect(b.mine.dead).toBe(true);
+  });
+
+  it('地雷不能动，工兵能挖', () => {
+    const s = new Session(junqi, { seed: 5, seats: 2, opts: {} });
+    // 布局阶段
+    s.answer(junqi.ai(s.state, s.ask!));
+    s.answer(junqi.ai(s.state, s.ask!));
+    const st = s.state;
+    const mine = st.pieces.find((p: any) => p.o === 0 && p.t === T.Dilei)!;
+    const ms = legalMoves(st, 0);
+    expect(ms.some((m: any) => m.from === mine.c)).toBe(false);
+  });
+});
