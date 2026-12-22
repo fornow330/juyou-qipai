@@ -517,10 +517,12 @@ input.txt::placeholder {
 .mj .river {
   flex: 1;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  align-content: center;
-  align-items: start;
-  gap: 4px;
+  /* 2×2 摆四家牌河，各家面板分到高度，才不会挤成一条细带、上下空一大片 */
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  align-content: stretch;
+  align-items: stretch;
+  gap: 6px;
   min-height: 0;
 }
 .mj {
@@ -531,6 +533,14 @@ input.txt::placeholder {
   border-radius: 8px;
   padding: 4px;
   overflow: hidden;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 2px;
+  min-height: 0;
+}
+.mj .priver .who {
+  flex: 0 0 100%;
 }
 .mj .priver .who {
   font-size: 11px;

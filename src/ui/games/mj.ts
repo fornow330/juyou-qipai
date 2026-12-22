@@ -96,7 +96,7 @@ export function renderMj(el: HTMLElement, c: Ctx) {
   const tip = !ask
     ? '等待…'
     : swapQ
-      ? `换三张（换给${DIR_TXT[v.dir] ?? '下家'}）：选 3 张同一花色（${sel.map((i) => tileName(hand[i])).join(' ')}）`
+      ? `换三张（换给${DIR_TXT[v.dir] ?? '下家'}）：选 3 张同一花色（已选 ${sel.length}/3${sel.length ? '：' + sel.map((i) => tileName(hand[i])).join(' ') : ''}）`
       : queQ
         ? '定缺：选一门打完再胡'
         : myTurnQ
