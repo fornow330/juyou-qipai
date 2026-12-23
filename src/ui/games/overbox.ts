@@ -1,5 +1,10 @@
 /** 棋类和牌类共用的结算层：突出「谁赢了、为什么、下一局怎么开」。
  *  只由各游戏的 render 调用，phase 回到进行中时自动撤掉。 */
+
+/** 玩家主动点了「看看棋盘」关掉的那些：本局内别再自己弹回来，
+ *  否则聊天、延迟之类的重绘一发生，结算层又盖上来，牌面根本看不全。 */
+const dismissed = new Set<string>();
+
 export function showOver(
   key: string,
   title: string,
@@ -7,6 +12,7 @@ export function showOver(
   c: any,
   rows = '',
 ) {
+  if (dismissed.has(key)) return;
   if (document.querySelector(`[data-over="${key}"]`)) return;
   const canAgain = c.table.mode !== 'guest';
   const div = document.createElement('div');
@@ -25,11 +31,16 @@ export function showOver(
     const t = e.target as HTMLElement;
     if (t.hasAttribute('data-again')) {
       div.remove();
+      dismissed.delete(key);
       c.table.restart({ seed: (Date.now() % 100000) + 7, seats: c.table.seats.length, opts: {} });
-    } else if (t.hasAttribute('data-close')) div.remove();
+    } else if (t.hasAttribute('data-close')) {
+      div.remove();
+      dismissed.add(key);
+    }
   };
 }
 
 export function clearOver(key: string) {
+  dismissed.delete(key);
   document.querySelectorAll(`[data-over="${key}"]`).forEach((n) => n.remove());
 }

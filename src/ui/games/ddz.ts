@@ -4,6 +4,8 @@ import { RANK_TXT, SUIT_TXT, beats, detect, genMoves } from '../../games/doudizh
 let sel: number[] = [];
 let hintAt = 0;
 let lastQid = -1;
+/** 玩家点「看牌面」关掉结算层后，本局别再自己弹回来 */
+let shownOver = false;
 
 const rankOf = (v: any, c: number) => v.rank[c];
 
@@ -180,6 +182,7 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
   if (again0)
     again0.onclick = () => {
       sel = [];
+      shownOver = false;
       el.querySelectorAll('[data-ddzover]').forEach((n) => n.remove());
       c.table.restart({ seed: (Date.now() % 100000) + 7, seats: c.table.seats.length, opts: {} });
     };
@@ -187,8 +190,12 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
   if (v.phase !== 'over') {
     // 有人重开了一局，别把上一局的结算层留在屏幕上
     document.querySelectorAll('[data-ddzover]').forEach((n) => n.remove());
+    shownOver = false;
   }
-  if (v.phase === 'over' && v.result) overlay(el, c, v);
+  if (v.phase === 'over' && v.result && !shownOver) {
+    shownOver = true;
+    overlay(el, c, v);
+  }
 }
 
 function overlay(el: HTMLElement, c: Ctx, v: any) {
@@ -222,8 +229,12 @@ function overlay(el: HTMLElement, c: Ctx, v: any) {
     const t = e.target as HTMLElement;
     if (t.hasAttribute('data-again')) {
       div.remove();
+      shownOver = false;
       c.table.restart({ seed: (Date.now() % 100000) + 7, seats: c.table.seats.length, opts: {} });
-    } else if (t.hasAttribute('data-close') || t === div) div.remove();
+    } else if (t.hasAttribute('data-close') || t === div) {
+      // 只是关掉看看牌面：本局别再自动弹回来
+      div.remove();
+    }
   };
 }
 
