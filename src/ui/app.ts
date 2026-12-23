@@ -323,6 +323,9 @@ export class App {
           await t.hostRoom(code);
           this.toast(`房间 ${code} 已开好`);
         } catch (e: any) {
+          // 开房失败：把刚挂上的监听摘掉，不然每失败一次就多留一个监听和一张桌子
+          this.off?.();
+          this.off = null;
           this.table = null;
           this.toast(e?.message || '开房失败，检查网络');
         } finally {

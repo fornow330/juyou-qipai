@@ -227,3 +227,20 @@ describe('抢杠胡：杠被抢就不再算这一杠', () => {
     expect(st.gangFlag).toBe(false);
   });
 });
+
+describe('别人的暗杠不给牌面', () => {
+  it('view 里只有自己那份 melds 能看到暗杠是哪张', () => {
+    const s = new Session(mahjong, { seed: 909, seats: 4, opts: {} });
+    let g = 0;
+    while (s.ask && s.state.phase !== 'play' && g++ < 200) s.answer(mahjong.ai(s.state, s.ask));
+    const st: any = s.state;
+    st.melds[2].push({ t: 'angang', tile: 7, from: 2 });
+    const mine = s.view(2).melds[2].find((m: any) => m.t === 'angang');
+    const seen = s.view(0).melds[2].find((m: any) => m.t === 'angang');
+    expect(mine.tile).toBe(7);
+    expect(seen.tile).toBe(-1);
+    // 明面上的碰/杠照常可见
+    st.melds[2].push({ t: 'peng', tile: 3, from: 1 });
+    expect(s.view(0).melds[2].some((m: any) => m.t === 'peng' && m.tile === 3)).toBe(true);
+  });
+});

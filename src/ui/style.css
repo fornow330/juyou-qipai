@@ -234,6 +234,27 @@ input.txt::placeholder {
 .opp .meta {
   color: var(--muted);
 }
+/* 别人的碰/杠：一排小标签，暗杠只写「暗杠」不给牌面 */
+.opp .mset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  justify-content: center;
+  margin-top: 3px;
+}
+.mchip {
+  font-size: 10px;
+  line-height: 1.3;
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: rgba(232, 197, 106, 0.18);
+  color: var(--gold);
+  white-space: nowrap;
+}
+.mchip.dark {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--muted);
+}
 .opp .landlord {
   position: absolute;
   top: -7px;
@@ -504,6 +525,16 @@ input.txt::placeholder {
   inset: 26%;
   border-radius: 50%;
   background: rgba(232, 197, 106, 0.7);
+}
+/* 目标格上站着敌子：空格是金点，敌子外面套一圈金边 */
+.jq .c.atk::after {
+  content: '';
+  position: absolute;
+  inset: 3%;
+  border-radius: 7px;
+  box-shadow: inset 0 0 0 2px var(--gold);
+  background: rgba(232, 197, 106, 0.12);
+  pointer-events: none;
 }
 
 /* 麻将 */

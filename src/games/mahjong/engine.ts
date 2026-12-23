@@ -605,7 +605,10 @@ export function view(st: MjState, seat: number) {
     game: 'mahjong',
     hand: st.hands[seat] || [],
     counts: st.hands.map((h) => h.length),
-    melds: st.melds,
+    melds: st.melds.map((ms, i) =>
+      // 别人的暗杠不给牌面（自己看得见自己的）
+      i === seat ? ms : ms.map((m) => (m.t === 'angang' ? { ...m, tile: -1 } : m)),
+    ),
     discards: st.discards,
     missing: st.missing,
     turn: st.turn,

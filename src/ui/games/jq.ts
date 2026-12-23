@@ -77,6 +77,8 @@ export function renderJq(el: HTMLElement, c: Ctx) {
       } else if (piece) {
         const hidden = piece.hidden || !piece.t;
         const mine = piece.o === c.mySeat;
+        // 能吃的敌子要看得出来：以前只有空格目标画金点，敌人占着的格子一点提示都没有
+        if (!mine && targets.includes(i)) cls.push('atk');
         inner = `<div class="p ${mine ? '' : 'foe'} ${sel === i ? 'sel' : ''}">${hidden ? '?' : T_NAME[piece.t] || '?'}</div>`;
       } else if (targets.includes(i)) {
         cls.push('move');

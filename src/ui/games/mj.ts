@@ -42,9 +42,18 @@ export function renderMj(el: HTMLElement, c: Ctx) {
       const st = c.table.seats[s];
       const cnt = v.hand && s === me ? v.hand.length : (v.counts ? v.counts[s] : 0);
       const huN = v.huN ? v.huN[s] : 0;
+      // 别人碰了什么、杠了什么必须看得见，不然根本算不出还剩几张
+      const shown = (v.melds?.[s] || [])
+        .map((m: any) => {
+          if (m.t === 'angang') return '<span class="mchip dark">暗杠</span>';
+          const kind = m.t === 'peng' ? '碰' : '杠';
+          return `<span class="mchip">${kind}${tileName(m.tile)}</span>`;
+        })
+        .join('');
       return `<div class="opp ${v.turn === s ? 'turn' : ''}">
         <div class="nm">${esc(st?.name || `座位${s}`)}</div>
         <div class="meta">剩 ${cnt} 张${huN ? ` · 胡 ${huN} 次` : ''}${v.missing[s] >= 0 ? ` · 缺${SUITS[v.missing[s]]}` : ''}</div>
+        ${shown ? `<div class="mset">${shown}</div>` : ''}
       </div>`;
     })
     .join('');
