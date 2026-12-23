@@ -117,7 +117,6 @@ export class App {
       return `<div class="h1">正在进房…</div><p class="sub">${t.error ? esc(t.error) : '正在等房主回话，稍等一下'}</p>
         <div class="actions"><button class="btn ghost" data-act="leave">退出</button></div>`;
     const isHost = t.mode === 'host';
-    const need = def.min;
     const seats: Seat[] = t.seats;
     const cells: string[] = [];
     for (let i = 0; i < def.max; i++) {

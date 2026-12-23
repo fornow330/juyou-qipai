@@ -610,6 +610,12 @@ input.txt::placeholder {
 .tile.dim {
   opacity: 0.55;
 }
+/* 定缺之后手上还留着的缺门牌：压暗 + 虚线框，提醒先打掉，别等点了别的牌才发现打不出去 */
+.tile.que {
+  opacity: 0.72;
+  outline: 1px dashed rgba(0, 0, 0, 0.45);
+  outline-offset: -3px;
+}
 .tile.back {
   background: linear-gradient(180deg, #2f6b4f, #23503c);
   color: transparent;

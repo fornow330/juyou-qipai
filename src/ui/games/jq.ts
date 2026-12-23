@@ -213,7 +213,6 @@ function tipText(c: Ctx, v: any, ask: any, setup: boolean) {
   return `等 ${esc(c.table.seats[ask.seat]?.name || '')} 走棋…`;
 }
 
-/** 5×12 的棋盘按可用空间等比缩放，别超出屏幕也别留半屏空白 */
 /** 军棋是 5 列 × 12 行的窄长棋盘：高度按可用空间定，宽度由 aspect-ratio 推。
  *  以前只在渲染时算一次，转屏或地址栏收起后就还是老尺寸（横屏一半在屏幕外），
  *  现在 App 的 resize 重绘会再调一次。 */

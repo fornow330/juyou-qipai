@@ -10,6 +10,10 @@ import { Session, type GameCfg, type GameDef } from '../core/session';
 const PREFIX = 'qipai1-';
 export const TURN_MS = 40000; // 轮到你一步的等待时间
 export const AI_DELAY = 700; // 电脑思考的假延迟
+/** 心跳 4 秒一次，断了 14 秒（连着三拍没回话）就当掉线，交给电脑。
+ *  以前只等 PeerJS 的 close：手机直接关页面、断网时这条 close 往往很久才来甚至不来，
+ *  房主就只能每步死等 40 秒兜底，一局被拖成十几分钟。 */
+const GONE_MS = 14000;
 
 export interface Seat {
   id: string;
@@ -85,6 +89,8 @@ export class Table {
   private conn: DataConnection | null = null;
   private log: { qid: number; p: any }[] = [];
   private pingTimer: any = null;
+  /** 房主：盯着每个客人的心跳，掉线的座位交给电脑 */
+  private watchTimer: any = null;
   private lastPing = 0;
   /** 断线自动重连的尝试次数，连回一次就清零 */
   private rejoin = 0;
@@ -210,7 +216,32 @@ export class Table {
     this.seats = this.seats.length ? this.seats : [{ id: this.id, name: '房主', ai: false, away: false }];
     this.seats[0] = { id: this.id, name: this.seats[0]?.name || '房主', ai: false, away: false };
     this.startPing();
+    this.startWatch();
     this.emit();
+  }
+
+  /** 房主：心跳断了就把这个座位标成掉线（下一拍就由电脑接手），人一回来立刻还给他 */
+  private startWatch() {
+    clearInterval(this.watchTimer);
+    this.watchTimer = setInterval(() => {
+      if (this.mode !== 'host' || this.gone) return;
+      let ch = false;
+      for (const [id, cc] of this.conns) {
+        const seen = (cc as any).seenAt || 0;
+        if (!seen) continue;
+        const seat = this.seats.findIndex((s) => s.id === id && !s.ai);
+        if (seat < 0 || this.seats[seat].away) continue;
+        if (Date.now() - seen > GONE_MS) {
+          this.seats[seat].away = true;
+          this.chat.push({ seat, name: this.seats[seat].name, text: '掉线了，先由电脑接手', at: Date.now() });
+          ch = true;
+        }
+      }
+      if (!ch) return;
+      this.bcast({ k: 'seats', seats: this.seats });
+      this.schedule();
+      this.emit();
+    }, 4000);
   }
 
   /** 两个人用同一个名字坐到一张桌上，出牌、结算就分不清谁是谁了：重名自动加序号 */
@@ -224,6 +255,23 @@ export class Table {
   }
 
   private onJoin(c: DataConnection) {
+    // 这条连接最后一次说话的时间：心跳、回答、聊天都算，房主靠它判断人还在不在
+    (c as any).seenAt = Date.now();
+    /** 收到任何消息都算「人还在」；如果之前被判掉线、交给了电脑，现在把座位还给他 */
+    const markAlive = () => {
+      (c as any).seenAt = Date.now();
+      for (const [id, cc] of this.conns) {
+        if (cc !== c) continue;
+        const seat = this.seats.findIndex((s) => s.id === id && !s.ai);
+        if (seat < 0 || !this.seats[seat].away) break;
+        this.seats[seat].away = false;
+        // 轮到他这一步：重新给满等待时间，别刚回来就立刻被电脑顶掉
+        if (this.session?.ask && this.session.ask.seat === seat) this.session.touch();
+        this.bcast({ k: 'seats', seats: this.seats });
+        this.schedule();
+        this.emit();
+      }
+    };
     c.on('data', (raw: any) => {
       let m: Msg;
       try {
@@ -231,6 +279,7 @@ export class Table {
       } catch {
         return;
       }
+      markAlive();
       if (m.k === 'hi') {
         // 客人和房主撞了同一个 id（同一标签页开两个牌桌）时，给客人加后缀区分
         const pid = m.id === this.id ? `${m.id}-g` : m.id;
@@ -501,6 +550,7 @@ export class Table {
     this.gone = true;
     clearTimeout(this.timer);
     clearInterval(this.pingTimer);
+    clearInterval(this.watchTimer);
     if (this.mode === 'guest') {
       try {
         this.send({ k: 'bye' });

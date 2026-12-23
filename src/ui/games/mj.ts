@@ -79,10 +79,17 @@ export function renderMj(el: HTMLElement, c: Ctx) {
 
   const hand: number[] = v.hand || [];
   const drawn = v.turn === me ? v.drawn : -1;
+  const queNow = v.missing[me] >= 0 ? v.missing[me] : -1;
   // 手牌按牌面排序显示，但选择记的是原始下标，所以三张一样的牌能各选各的
   const idxHand = hand.map((t, i) => [t, i] as [number, number]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   const handHtml = idxHand
-    .map(([t, i]) => tileHtml(t, swapQ && sel.includes(i) ? 'sel' : '', i))
+    .map(([t, i]) =>
+      tileHtml(
+        t,
+        [swapQ && sel.includes(i) ? 'sel' : '', queNow >= 0 && suitOf(t) === queNow ? 'que' : ''].filter(Boolean).join(' '),
+        i,
+      ),
+    )
     .join('');
   // 13/14 张时牌要窄一点，不然最后一张会被挤到屏幕外
   const tight = idxHand.length > 12 ? ' tight' : '';
@@ -134,7 +141,9 @@ export function renderMj(el: HTMLElement, c: Ctx) {
             ? `${esc((ask.d.from != null && c.table.seats[ask.d.from]?.name) || '有人')} 补杠 ${ask.d.tile != null ? tileName(ask.d.tile) : '一张牌'}，你可以抢杠胡`
             : `${esc((ask.d && ask.d.from != null && c.table.seats[ask.d.from]?.name) || '别人')} 打出 ${ask.d && ask.d.tile != null ? tileName(ask.d.tile) : '一张牌'}，要胡/碰/杠吗？`
           : myTurnQ
-          ? `轮到你${drawn >= 0 ? `（摸到 ${tileName(drawn)}）` : ''}`
+          ? `轮到你${drawn >= 0 ? `（摸到 ${tileName(drawn)}）` : ''}${
+              queNow >= 0 && hand.some((t) => suitOf(t) === queNow) ? `，先打${SUITS[queNow]}` : ''
+            }`
           : `等 ${esc(c.table.seats[ask.seat]?.name || '')}…`;
 
   el.innerHTML = `<div class="tablewrap">
