@@ -1,6 +1,9 @@
 import type { Ctx } from '../app';
 import { RANK_TXT, SUIT_TXT, beats, detect, genMoves } from '../../games/doudizhu/engine';
 
+/* 界面照欢乐斗地主摆：自己在下、对手左右、底牌和倍数在顶、出过的牌摆在桌子中间，
+   叫分 / 不出用气泡贴在头像边上。出牌规则和锁步同步都在引擎里，这里只管好看、好点。 */
+
 let sel: number[] = [];
 let hintAt = 0;
 let lastQid = -1;
@@ -11,6 +14,7 @@ let lastSession: any = null;
 let shownOver = false;
 
 const rankOf = (v: any, c: number) => v.rank[c];
+const AVATAR = ['🧑', '😺', '🐼', '🦊'];
 
 function cardHtml(c: number, v: any, extra = '') {
   const r = v.rank[c];
@@ -19,11 +23,16 @@ function cardHtml(c: number, v: any, extra = '') {
   // 只有自己手里的牌才带 data-cid：桌上的牌点了不该被算进「我选的牌」
   const cid = extra ? '' : ` data-cid="${c}"`;
   if (r >= 16) {
-    return `<div class="card joker ${on} ${extra}"${cid}><div class="r">${r === 17 ? '大' : '小'}王</div><div class="big">🃏</div></div>`;
+    return `<div class="card joker ${on} ${extra}"${cid}><div class="r">${r === 17 ? '大' : '小'}</div><div class="big">🃏</div><div class="jk">王</div></div>`;
   }
   const red = s === 1 || s === 3;
   return `<div class="card ${red ? 'red' : ''} ${on} ${extra}"${cid}>
     <div class="r">${RANK_TXT[r]}</div><div class="s">${SUIT_TXT[s]}</div><div class="big">${SUIT_TXT[s]}</div></div>`;
+}
+
+/** 背面牌：对手剩几张就用几张背牌摞着暗示 */
+function backHtml(n: number) {
+  return `<span class="backs">${'<i></i>'.repeat(3)}</span>`;
 }
 
 function nameOf(c: Ctx, seat: number) {
@@ -32,6 +41,26 @@ function nameOf(c: Ctx, seat: number) {
 }
 
 const lwinSpring = (v: any) => v.result && v.result.some((r: any) => r.seat === v.landlord && r.score > 0);
+const totalMult = (v: any) => (v.phase === 'over' ? (v.finalMult ?? 1) : (v.mult ?? 1) * Math.pow(2, v.bombs || 0));
+
+/** 一个座位：头像 + 名字 + 剩几张 + 地主帽 + 动作气泡 */
+function seatHtml(c: Ctx, v: any, s: number, me: boolean) {
+  const st = c.table.seats[s];
+  const isL = v.landlord === s;
+  const turn = v.turn === s && v.phase === 'play';
+  const act = v.acts ? v.acts[s] : null;
+  const bubble = act ? `<span class="bub">${esc(act)}</span>` : '';
+  const left = v.counts[s];
+  return `<div class="seat ${me ? 'me' : ''} ${turn ? 'turn' : ''} ${isL ? 'lord' : ''}">
+    <div class="ava">${AVATAR[s % AVATAR.length]}${isL ? '<b class="crown">地主</b>' : ''}</div>
+    <div class="who">
+      <div class="nm">${esc(st?.name || '电脑')}${st?.away ? '<i class="away">断线</i>' : ''}</div>
+      <div class="cnt">${v.phase === 'bid' ? '叫分中' : `剩 ${left} 张`}</div>
+      ${!me && v.phase !== 'bid' ? backHtml(left) : ''}
+    </div>
+    ${bubble}
+  </div>`;
+}
 
 export function renderDdz(el: HTMLElement, c: Ctx) {
   const v = c.view;
@@ -50,45 +79,43 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
     hintAt = 0;
   }
   const myTurn = !!ask && ask.seat === c.mySeat;
-  const others = [];
-  for (let s = 0; s < v.seats; s++) if (s !== c.mySeat) others.push(s);
+  const last = v.last;
 
-  const oppHtml = others
-    .map((s) => {
-      const turn = v.turn === s && v.phase === 'play';
-      const left = v.counts[s];
-      const isL = v.landlord === s;
-      const st = c.table.seats[s];
-      return `<div class="opp ${turn ? 'turn' : ''}">
-        ${isL ? '<span class="landlord">地主</span>' : ''}
-        <div class="nm">${esc(st?.name || '电脑')}</div>
-        <div class="meta">${v.phase === 'bid' ? '叫分中' : `剩 ${left} 张`}${st?.away ? ' · 断线' : ''}</div>
-      </div>`;
+  // 对家：从我的下家往回排，左边一个、右边一个（四人时中间再放一个）
+  const others: number[] = [];
+  for (let k = 1; k < v.seats; k++) others.push((c.mySeat + k) % v.seats);
+  const leftSeat = others.length ? others[0] : -1;
+  const rightSeat = others.length > 1 ? others[others.length - 1] : -1;
+  const midSeat = others.length > 2 ? others[1] : -1;
+
+  const botCards =
+    v.bottom && v.bottom.length
+      ? v.bottom.map((x: number) => cardHtml(x, v, 'mini')).join('')
+      : '<i class="bk"></i><i class="bk"></i><i class="bk"></i>';
+
+  const lastHtml = last
+    ? `<div class="playzone">
+         <div class="plabel">${esc(nameOf(c, last.seat))} 出</div>
+         <div class="pcards">${last.cards.map((x: number) => cardHtml(x, v, 'mini')).join('')}</div>
+       </div>`
+    : `<div class="playzone idle"><div class="plabel">${v.phase === 'bid' ? '叫分抢地主' : '新的一手'}</div></div>`;
+
+  // 手牌：一排摆开，牌多就压得更紧（17 张和 20 张都要塞进一屏）
+  const hand: number[] = (v.hand || []).slice().sort((a: number, b: number) => v.rank[a] - v.rank[b] || v.suit[a] - v.suit[b]);
+  const perRow = hand.length > 20 ? Math.ceil(hand.length / 2) : hand.length;
+  const rows: number[][] = [];
+  for (let i = 0; i < hand.length; i += perRow) rows.push(hand.slice(i, i + perRow));
+  const avail = Math.min(360, (window.innerWidth || 390) - 28);
+  const mineHtml = rows
+    .map((r) => {
+      const n = r.length;
+      // 46px 宽的牌 + 步进 → 整排刚好铺满，不滚动也不换行
+      const step = n > 1 ? Math.min(32, Math.max(12, Math.floor((avail - 40) / (n - 1)))) : 0;
+      return `<div class="hand" style="--st:${step}px">${r.map((x) => cardHtml(x, v)).join('')}</div>`;
     })
     .join('');
 
-  const last = v.last;
-  const lastHtml = last
-    ? `<div style="display:flex;align-items:flex-end;justify-content:center;flex-wrap:wrap">
-        <span class="logline" style="margin-right:8px">${esc(nameOf(c, last.seat))}：</span>
-        ${last.cards.map((x: number) => cardHtml(x, v, 'mini')).join('')}
-      </div>`
-    : `<div class="logline">${v.phase === 'bid' ? '叫分抢地主' : '新的一手'}</div>`;
-
-  const bottomHtml =
-    v.bottom && v.phase !== 'bid'
-      ? `<div style="display:flex;gap:2px;justify-content:center;opacity:.95">${v.bottom.map((x: number) => cardHtml(x, v, 'mini')).join('')}</div>`
-      : '';
-
-  let mineHtml = '';
   let actions = '';
-  const hand: number[] = (v.hand || []).slice().sort((a: number, b: number) => v.rank[a] - v.rank[b] || v.suit[a] - v.suit[b]);
-  // 手牌多的时候按每排最多 11 张分排（两副牌地主 33 张，两排会挤出屏幕）
-  const per = Math.max(9, Math.ceil(hand.length / Math.ceil(hand.length / 11)));
-  const rows: number[][] = [];
-  for (let i = 0; i < hand.length; i += per) rows.push(hand.slice(i, i + per));
-  mineHtml = rows.map((r) => `<div class="hand">${r.map((x) => cardHtml(x, v)).join('')}</div>`).join('');
-
   if (myTurn) {
     if (ask.t === 'bid') {
       const high = ask.d.high || 0;
@@ -96,13 +123,12 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
       actions = opts
         .map((x) =>
           x === 0
-            ? `<button class="btn ghost" data-bid="0">不叫</button>`
-            : `<button class="btn" data-bid="${x}">${x} 分</button>`,
+            ? `<button class="btn round ghost" data-bid="0">不叫</button>`
+            : `<button class="btn round" data-bid="${x}">${x} 分</button>`,
         )
         .join('');
     } else if (ask.t === 'play') {
       const free = ask.d.free;
-      const need = last ? detect(last.cards.map((x: number) => rankOf(v, x))) : null;
       actions = `
         <button class="btn ghost" data-hint>提示</button>
         <button class="btn" data-play>出牌</button>
@@ -119,28 +145,30 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
       : '等待…'
     : myTurn
       ? ask.t === 'bid'
-        ? '轮到你叫分'
-        : '出牌'
+        ? ask.d.high
+          ? `有人叫到 ${ask.d.high} 分，要不要加？`
+          : '轮到你叫分'
+        : '轮到你出牌'
       : v.phase === 'bid'
-        ? `等待 ${esc(nameOf(c, ask.seat))} 叫分…`
-        : `等待 ${esc(nameOf(c, ask.seat))} 出牌…`;
+        ? `等 ${esc(nameOf(c, ask.seat))} 叫分…`
+        : `等 ${esc(nameOf(c, ask.seat))} 出牌…`;
 
-  el.innerHTML = `<div class="tablewrap">
-    <div class="opps">${oppHtml}</div>
-    <div class="center">${bottomHtml}${lastHtml}
-      <div class="logline">倍数 ×${v.phase === 'over' ? (v.finalMult ?? 1) : (v.mult ?? 1) * Math.pow(2, v.bombs || 0)}${
-        v.phase === 'over'
-          ? v.finalMult > (v.mult ?? 1) * Math.pow(2, v.bombs || 0)
-            ? lwinSpring(v)
-              ? '（春天翻倍）'
-              : '（反春天翻倍）'
-            : ''
-          : v.bombs
-            ? `（${v.mult ?? 1} 底 × 炸弹 2^${v.bombs}）`
-            : ''
-      }</div>
+  const mult = totalMult(v);
+  el.innerHTML = `<div class="ddz">
+    <div class="ddz-top">
+      <div class="bot"><span class="tagx">底牌</span><span class="botc">${botCards}</span></div>
+      <div class="mult"><b>×${mult}</b><span>底分 ${v.mult ?? 1}${v.bombs ? ` · 炸弹 ${v.bombs}` : ''}</span></div>
     </div>
-    <div class="mine">
+    <div class="ddz-table">
+      <div class="col">${leftSeat >= 0 ? seatHtml(c, v, leftSeat, false) : ''}</div>
+      <div class="mid">
+        ${midSeat >= 0 ? seatHtml(c, v, midSeat, false) : ''}
+        <div class="felt">${lastHtml}</div>
+      </div>
+      <div class="col">${rightSeat >= 0 ? seatHtml(c, v, rightSeat, false) : ''}</div>
+    </div>
+    <div class="ddz-me">
+      ${seatHtml(c, v, c.mySeat, true)}
       <div class="tip">${tip}</div>
       ${mineHtml}
       <div class="actions">${actions}</div>
@@ -216,21 +244,25 @@ function overlay(el: HTMLElement, c: Ctx, v: any) {
     .sort((a: any, b: any) => b.score - a.score)
     .map((r: any) => {
       const nm = c.table.seats[r.seat]?.name || `座位${r.seat}`;
-      return `<div class="res"><span class="${r.score > 0 ? 'win' : ''}">${esc(nm)}${v.landlord === r.seat ? '（地主）' : ''}</span><span>${r.score > 0 ? '+' : ''}${r.score}</span></div>`;
+      return `<div class="res"><span class="${r.score > 0 ? 'win' : ''}">${esc(nm)}${v.landlord === r.seat ? '（地主）' : ''}</span><span class="${r.score > 0 ? 'win' : ''}">${r.score > 0 ? '+' : ''}${r.score}</span></div>`;
     })
     .join('');
+  const lwin = v.winner === v.landlord;
+  const spring = v.finalMult > (v.mult ?? 1) * Math.pow(2, v.bombs || 0);
+  const mine = v.result.find((r: any) => r.seat === c.mySeat);
   const canAgain = c.table.mode !== 'guest';
   const div = document.createElement('div');
   div.className = 'overlay';
   div.dataset.ddzover = '1';
-  div.innerHTML = `<div class="card2">
-    <h2>${(() => {
-      const mine = v.result.find((r: any) => r.seat === c.mySeat);
-      if (!mine) return '本局结束';
-      return mine.score > 0 ? '你赢了' : mine.score < 0 ? '你输了' : '本局结束';
-    })()}</h2>
-    <div>${v.winner >= 0 ? `${esc(c.table.seats[v.winner]?.name || '')} 先出完` : ''}</div>
-    <div style="margin:10px 0">${rows}</div>
+  div.innerHTML = `<div class="card2 ddzover">
+    <div class="verdict ${mine && mine.score > 0 ? 'w' : 'l'}">${
+      mine ? (mine.score > 0 ? (lwin ? '地主赢了' : '农民赢了') : '你输了') : '本局结束'
+    }</div>
+    <div class="osub">${v.winner >= 0 ? `${esc(c.table.seats[v.winner]?.name || '')} 先出完` : ''}${
+      spring ? (lwinSpring(v) ? ' · 春天 ×2' : ' · 反春天 ×2') : ''
+    }</div>
+    <div class="obig">×${v.finalMult ?? 1}</div>
+    <div class="orows">${rows}</div>
     ${canAgain ? '<button class="btn" data-again>再来一局</button>' : '<div class="sub">等房主开下一局</div>'}
     <div style="height:10px"></div>
     <button class="btn ghost sm" data-close>看牌面</button>

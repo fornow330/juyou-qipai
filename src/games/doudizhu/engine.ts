@@ -314,6 +314,8 @@ export interface DzState {
   played: number; // 地主出牌次数（判春天）
   farmerPlayed: number;
   finalMult: number; // 结算倍数（含底分、炸弹、春天）
+  /** 每个座位最近一次动作的气泡文字（「3分」「不叫」「不出」），出过牌就清空 */
+  acts: (string | null)[];
   log: string[];
 }
 
@@ -408,6 +410,7 @@ export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
     played: 0,
     farmerPlayed: 0,
     finalMult: 1,
+    acts: [],
     log: [],
   };
 
@@ -430,6 +433,7 @@ export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
       st.played = 0;
       st.farmerPlayed = 0;
       st.finalMult = 1;
+      st.acts = new Array(seats).fill(null) as (string | null)[];
       st.phase = 'bid';
       st.log = [];
       yield say({ ev: 'deal', bottom: st.bottom.length });
@@ -441,6 +445,7 @@ export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
       for (let i = 0; i < seats; i++) {
         const s = (first + i) % seats;
         const v: number = yield ask({ t: 'bid', seat: s, d: { high } });
+        st.acts[s] = v > 0 && v <= 3 ? `${v}分` : '不叫';
         if (v > high && v <= 3) {
           high = v;
           highSeat = s;
@@ -464,6 +469,8 @@ export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
       }
       st.landlord = highSeat;
       st.mult = high;
+      // 叫分气泡到此为止，地主定了就换成出牌阶段的提示
+      st.acts = new Array(seats).fill(null) as (string | null)[];
       st.hand[highSeat] = [...st.hand[highSeat], ...st.bottom].sort(sortCard(st));
       st.phase = 'play';
       st.turn = highSeat;
@@ -492,9 +499,11 @@ export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
             const c = autoPlay(st, s);
             if (!c.length) {
               applyPass(st, s);
+              st.acts[s] = '不出';
               yield say({ ev: 'pass', seat: s });
             } else {
               const left2 = apply(st, s, c);
+              st.acts[s] = null;
               yield say({ ev: 'play', seat: s, cards: c });
               if (left2 === 0) {
                 st.winner = s;
@@ -503,13 +512,16 @@ export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
             }
           } else {
             applyPass(st, s);
+            st.acts[s] = '不出';
             yield say({ ev: 'pass', seat: s });
           }
         } else if (!cards.length) {
           applyPass(st, s);
+          st.acts[s] = '不出';
           yield say({ ev: 'pass', seat: s });
         } else {
           const left = apply(st, s, cards);
+          st.acts[s] = null;
           yield say({ ev: 'play', seat: s, cards, kind: pat!.k });
           if (left === 0) {
             st.winner = s;
@@ -592,6 +604,7 @@ export function view(st: DzState, seat: number) {
     bid: st.bid,
     winner: st.winner,
     result: st.result,
+    acts: st.acts,
     rank: st.rank,
     suit: st.suit,
   };
