@@ -4,6 +4,8 @@ import { SUITS, suitOf, tileName } from '../../games/mahjong/engine';
 let sel: number[] = [];
 let lastQid = -1;
 let shownOver = false;
+/** 上一帧渲染的是哪一局：重开一局 Session 会换新对象，借此清掉已选牌等临时状态 */
+let lastSession: any = null;
 
 const COLORS = ['#f3e3c2', '#cfe6f5', '#d8f0d0'];
 const DIR_TXT = ['下家', '对家', '上家'];
@@ -17,6 +19,12 @@ function tileHtml(t: number, cls = '', idx = -1) {
 export function renderMj(el: HTMLElement, c: Ctx) {
   const v = c.view;
   const ask = c.ask;
+  const sess = (c.table as any).session;
+  if (sess !== lastSession) {
+    lastSession = sess;
+    sel = [];
+    shownOver = false;
+  }
   if (ask && ask.qid !== lastQid) {
     lastQid = ask.qid;
     sel = [];

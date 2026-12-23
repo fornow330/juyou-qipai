@@ -4,10 +4,17 @@ import { PIECE_TXT, colorOf, idx, legalMoves, typeOf } from '../../games/xiangqi
 
 let xsel = -1;
 let lastQid = -1;
+/** 上一帧渲染的是哪一局：重开一局 Session 会换新对象，借此清掉已选中的棋子 */
+let lastSession: any = null;
 
 export function renderXq(el: HTMLElement, c: Ctx) {
   const v = c.view;
   const ask = c.ask;
+  const sess = (c.table as any).session;
+  if (sess !== lastSession) {
+    lastSession = sess;
+    xsel = -1;
+  }
   if (ask && ask.qid !== lastQid) {
     lastQid = ask.qid;
     xsel = -1;

@@ -22,10 +22,22 @@ let layQid = -1;
 let pick = -1;
 let sel = -1;
 let lastQid = -1;
+/** 上一帧渲染的是哪一局。重开一局时 Session 会换新对象，靠它清零本页的临时状态。
+ *  （只比 qid 不行：新一局的 qid 又从 1 数起，会和上一局的 1 撞上，
+ *   结果「再来一局」沿用了上一局摆好的阵，对手一局就看熟了你的雷位。） */
+let lastSession: any = null;
 
 export function renderJq(el: HTMLElement, c: Ctx) {
   const v = c.view;
   const ask = c.ask;
+  const sess = (c.table as any).session;
+  if (sess !== lastSession) {
+    lastSession = sess;
+    layout = null;
+    layQid = -1;
+    pick = -1;
+    sel = -1;
+  }
   if (ask && ask.qid !== lastQid) {
     lastQid = ask.qid;
     sel = -1;

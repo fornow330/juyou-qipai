@@ -4,6 +4,9 @@ import { RANK_TXT, SUIT_TXT, beats, detect, genMoves } from '../../games/doudizh
 let sel: number[] = [];
 let hintAt = 0;
 let lastQid = -1;
+/** 上一帧渲染的是哪一局：重开一局 Session 会换新对象，借此清掉选牌等临时状态
+ *  （只比 qid 会撞车：新一局的 qid 又从 1 数起） */
+let lastSession: any = null;
 /** 玩家点「看牌面」关掉结算层后，本局别再自己弹回来 */
 let shownOver = false;
 
@@ -33,6 +36,14 @@ const lwinSpring = (v: any) => v.result && v.result.some((r: any) => r.seat === 
 export function renderDdz(el: HTMLElement, c: Ctx) {
   const v = c.view;
   const ask = c.ask;
+  const sess = (c.table as any).session;
+  if (sess !== lastSession) {
+    // 新的一局：把上一局的选牌、提示游标、结算层状态全清掉
+    lastSession = sess;
+    sel = [];
+    hintAt = 0;
+    shownOver = false;
+  }
   if (ask && ask.qid !== lastQid) {
     lastQid = ask.qid;
     sel = [];
