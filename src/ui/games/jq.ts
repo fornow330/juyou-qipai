@@ -214,6 +214,9 @@ function tipText(c: Ctx, v: any, ask: any, setup: boolean) {
 }
 
 /** 5×12 的棋盘按可用空间等比缩放，别超出屏幕也别留半屏空白 */
+/** 军棋是 5 列 × 12 行的窄长棋盘：高度按可用空间定，宽度由 aspect-ratio 推。
+ *  以前只在渲染时算一次，转屏或地址栏收起后就还是老尺寸（横屏一半在屏幕外），
+ *  现在 App 的 resize 重绘会再调一次。 */
 function fitBoard(el: HTMLElement) {
   const board = el.querySelector('.jq') as HTMLElement | null;
   const box = board?.parentElement;
@@ -221,9 +224,7 @@ function fitBoard(el: HTMLElement) {
   const h = box.clientHeight;
   const w = box.clientWidth;
   const bh = Math.min(h, (w * 12) / 5);
-  const bw = (bh * 5) / 12;
   board.style.height = `${Math.floor(bh)}px`;
-  board.style.width = `${Math.floor(bw)}px`;
 }
 
 function esc(s: any) {

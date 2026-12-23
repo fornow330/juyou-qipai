@@ -213,6 +213,16 @@ export class Table {
     this.emit();
   }
 
+  /** 两个人用同一个名字坐到一张桌上，出牌、结算就分不清谁是谁了：重名自动加序号 */
+  private uniqueName(base: string, seat: number): string {
+    let nm = base;
+    for (let k = 2; k < 100; k++) {
+      if (!this.seats.some((s, i) => i !== seat && s.name === nm)) break;
+      nm = [...base].slice(0, 7).join('') + k;
+    }
+    return nm;
+  }
+
   private onJoin(c: DataConnection) {
     c.on('data', (raw: any) => {
       let m: Msg;
@@ -238,7 +248,8 @@ export class Table {
             return;
           }
         }
-        this.seats[seat] = { id: pid, name: cleanName(m.name) || `玩家${seat + 1}`, ai: false, away: false };
+        const base = cleanName(m.name) || `玩家${seat + 1}`;
+        this.seats[seat] = { id: pid, name: this.uniqueName(base, seat), ai: false, away: false };
         this.conns.set(pid, c);
         // 真人刚接手电脑的位置：从这一刻重新计时，别让原来的 AI 定时器替他把这步走掉
         if (this.session?.ask && this.session.ask.seat === seat) this.session.touch();

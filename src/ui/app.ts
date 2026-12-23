@@ -31,14 +31,26 @@ export class App {
   private off: (() => void) | null = null;
   private toastTimer: any = null;
   private clockTimer: any = null;
+  private resizeTimer: any = null;
 
   constructor(root: HTMLElement) {
     this.root = root;
   }
 
+  /** 转屏 / 地址栏收起 / 分屏拖动之后，靠宽高吃东西的布局（军棋棋盘、手牌分排）要重新算一遍 */
+  private onResize = () => {
+    if (this.resizeTimer) return;
+    this.resizeTimer = setTimeout(() => {
+      this.resizeTimer = null;
+      if (this.table) this.render();
+    }, 160);
+  };
+
   boot() {
     (window as any).__qipai = this;
     this.render();
+    window.addEventListener('resize', this.onResize);
+    window.addEventListener('orientationchange', this.onResize);
     window.addEventListener('beforeunload', () => this.table?.leave());
   }
 
