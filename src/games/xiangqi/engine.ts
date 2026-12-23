@@ -403,6 +403,26 @@ export function pickMove(st: XqState, depth = 3): [number, number] | null {
   return alt || first;
 }
 
+/** 同一局面第三次出现时怎么判：这一段里某一方每步都在将军，就是长将，判他负；
+ *  两边都在将（极少见）或者没人连将，就按三次重复局面作和。 */
+export function repetitionResult(hist: { k: string; by: number; chk: number }[], k: string): { winner: number; reason: string } {
+  const first = hist.findIndex((h) => h.k === k);
+  const perp: number[] = [];
+  for (const side of [0, 1]) {
+    let mine = 0;
+    let checks = 0;
+    for (let i = (first < 0 ? 0 : first) + 1; i < hist.length; i++) {
+      const h = hist[i];
+      if (h.by !== side) continue;
+      mine++;
+      if (h.chk === 1 - side) checks++;
+    }
+    if (mine > 0 && checks === mine) perp.push(side);
+  }
+  if (perp.length === 1) return { winner: 1 - perp[0], reason: '长将判负' };
+  return { winner: 2, reason: '三次重复局面' };
+}
+
 export interface XqState {
   board: number[];
   turn: number;
@@ -410,6 +430,8 @@ export interface XqState {
   moveNo: number;
   quiet: number;
   reps: Record<string, number>;
+  /** 每一步之后的局面号、走子方、被将方（-1 表示没将军），用来判长将 */
+  hist: { k: string; by: number; chk: number }[];
   phase: 'play' | 'over';
   winner: number; // -1 未定，0 红胜，1 黑胜，2 和棋
   reason: string;
@@ -426,6 +448,7 @@ export function create(_cfg: GameCfg): { state: XqState; flow: Flow } {
     moveNo: 0,
     quiet: 0,
     reps: {},
+    hist: [],
     phase: 'play',
     winner: -1,
     reason: '',
@@ -434,6 +457,7 @@ export function create(_cfg: GameCfg): { state: XqState; flow: Flow } {
 
   function* run(): Flow {
     st.reps[keyOf(st.board, st.turn)] = 1;
+    st.hist.push({ k: keyOf(st.board, st.turn), by: -1, chk: -1 });
     for (;;) {
       const col = st.turn;
       const legal = allLegal(st.board, col);
@@ -463,6 +487,7 @@ export function create(_cfg: GameCfg): { state: XqState; flow: Flow } {
       st.reps[k] = (st.reps[k] || 0) + 1;
       const oppLegal = allLegal(st.board, st.turn);
       const oppCheck = inCheck(st.board, st.turn);
+      st.hist.push({ k, by: col, chk: oppCheck ? st.turn : -1 });
       if (!oppLegal.length) {
         st.phase = 'over';
         st.winner = col;
@@ -471,10 +496,11 @@ export function create(_cfg: GameCfg): { state: XqState; flow: Flow } {
         return;
       }
       if (st.reps[k] >= 3) {
+        const verdict = repetitionResult(st.hist, k);
         st.phase = 'over';
-        st.winner = 2;
-        st.reason = '三次重复局面';
-        yield say({ ev: 'over', winner: 2, reason: st.reason });
+        st.winner = verdict.winner;
+        st.reason = verdict.reason;
+        yield say({ ev: 'over', winner: st.winner, reason: st.reason });
         return;
       }
       if (st.quiet >= 120) {

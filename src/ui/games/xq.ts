@@ -78,7 +78,9 @@ export function renderXq(el: HTMLElement, c: Ctx) {
           ? `${v.winner === c.mySeat ? esc(oppName) : '你'}被将死`
           : v.reason === '困毙'
             ? `${v.winner === c.mySeat ? esc(oppName) : '你'}无子可动，困毙`
-            : esc(v.reason);
+            : v.reason === '长将判负'
+              ? `${v.winner === c.mySeat ? esc(oppName) : '你'}一直将军不肯变着，长将判负`
+              : esc(v.reason);
     showOver('xiangqi', t, sub, c, '');
   } else clearOver('xiangqi');
   el.querySelectorAll('[data-cell]').forEach((n) => {

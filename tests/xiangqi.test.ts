@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { START, allLegal, inCheck, kingsFacing, xiangqi, bestMove, orderMoves, idx, pickMove } from '../src/games/xiangqi/engine';
+import { START, allLegal, inCheck, kingsFacing, xiangqi, bestMove, orderMoves, idx, pickMove, repetitionResult } from '../src/games/xiangqi/engine';
 import { Session } from '../src/core/session';
 
 describe('象棋', () => {
@@ -58,6 +58,29 @@ describe('象棋', () => {
     }
     expect(repeatEnd).toBeLessThan(total);
   }, 180000);
+  it('同一局面第三次出现时：一直将军的那方判负，两边都没连将才作和', () => {
+    const H = (k: string, by: number, chk: number) => ({ k, by, chk });
+    // 红方连将：红每步都让黑被将
+    const longCheck = [
+      H('A', -1, -1),
+      H('B', 0, 1),
+      H('BBB', 1, -1),
+      H('A', 0, 1),
+      H('B', 1, -1),
+      H('A', 0, 1),
+      H('B', 1, -1),
+    ];
+    expect(repetitionResult(longCheck, 'B')).toEqual({ winner: 1, reason: '长将判负' });
+    // 黑方连将则反过来
+    const flip = longCheck.map((h) => ({ k: h.k, by: h.by < 0 ? -1 : 1 - h.by, chk: h.chk < 0 ? -1 : 1 - h.chk }));
+    expect(repetitionResult(flip, 'B')).toEqual({ winner: 0, reason: '长将判负' });
+    // 没有将军，单纯来回走：和棋
+    const quiet = [H('A', -1, -1), H('B', 0, -1), H('A', 1, -1), H('B', 0, -1), H('A', 1, -1), H('B', 0, -1)];
+    expect(repetitionResult(quiet, 'A')).toEqual({ winner: 2, reason: '三次重复局面' });
+    // 两边都在将：也算和
+    const both = [H('A', -1, -1), H('B', 0, 1), H('A', 1, 0), H('B', 0, 1), H('A', 1, 0), H('B', 0, 1)];
+    expect(repetitionResult(both, 'A')).toEqual({ winner: 2, reason: '三次重复局面' });
+  });
   it('将不能走出九宫', () => {
     const b = START.slice();
     const moves = allLegal(b, 0).filter(([f]) => f === idx(4, 9));
