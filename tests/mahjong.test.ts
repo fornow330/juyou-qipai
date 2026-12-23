@@ -178,3 +178,52 @@ describe('点炮/抢杠的番要把胡的那张算进去', () => {
     expect(r.names).not.toContain('平胡');
   });
 });
+
+describe('抢杠胡：杠被抢就不再算这一杠', () => {
+  /** 原地改数组，保证引擎里已持有的引用同步变化 */
+  function fill(arr: number[], next: number[]) {
+    arr.length = 0;
+    for (const t of next.slice().sort((a, b) => a - b)) arr.push(t);
+  }
+
+  function craft(victim: boolean) {
+    const s = new Session(mahjong, { seed: 4243, seats: 4, opts: {} });
+    let guard = 0;
+    while (s.ask && !(s.ask.t === 'turn' && s.ask.seat === 0) && guard++ < 5000) s.answer(mahjong.ai(s.state, s.ask));
+    const st: any = s.state;
+    st.missing.splice(0, 4, 1, 1, 1, 2);
+    st.melds[0].length = 0;
+    st.melds[0].push({ t: 'peng', tile: 5, from: 1 });
+    fill(st.hands[0], [5, 0, 1, 2, 3, 4, 6, 7, 8, 9]);
+    st.melds[2].length = 0;
+    // 2 号手上 4 副刻子 + 单钓 5，正好被 0 号补杠的那张 5 抢胡
+    fill(st.hands[2], victim ? [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 5] : [0, 2, 3, 4, 6, 7, 8, 10, 11, 12, 13, 16, 17]);
+    fill(st.wall, [10, 11, 12, 13, 14, 15]);
+    st.scores.splice(0, 4, 0, 0, 0, 0);
+    st.ledger.length = 0;
+    st.wins.length = 0;
+    return { s, st };
+  }
+
+  it('没人抢杠：补杠照付，三家各付 1 分', () => {
+    const { s, st } = craft(false);
+    s.answer({ a: 'bugang', t: 5 });
+    expect(st.scores).toEqual([3, -1, -1, -1]);
+    expect(st.ledger.filter((l: any) => String(l.why).includes('补杠')).length).toBeGreaterThan(0);
+  });
+
+  it('被抢杠：不下杠分、也不算杠上花', () => {
+    const { s, st } = craft(true);
+    s.answer({ a: 'bugang', t: 5 });
+    expect(s.ask?.t).toBe('claim');
+    s.answer({ a: 'hu' });
+    expect(st.wins.length).toBe(1);
+    expect(st.wins[0].names).toContain('抢杠胡');
+    // 杠分没下：0 号没有被三家各付 1 分
+    expect(st.ledger.filter((l: any) => String(l.why).includes('补杠')).length).toBe(0);
+    expect(st.scores[0]).toBe(-st.wins[0].points);
+    expect(st.scores.reduce((a: number, b: number) => a + b, 0)).toBe(0);
+    // 杠被抢了，接下来那一摸不是杠上花
+    expect(st.gangFlag).toBe(false);
+  });
+});

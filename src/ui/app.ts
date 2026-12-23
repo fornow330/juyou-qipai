@@ -399,10 +399,16 @@ export class App {
         <button class="btn ghost" data-x="host">创建房间（给朋友房间码）</button>
       </div>
       <div class="footer">朋友那边用首页的「加入」输入房间码</div>
+      <div style="height:6px"></div>
+      <button class="btn ghost sm" data-x="close">先看看别的玩法</button>
     </div>`;
     document.body.appendChild(sheet);
     sheet.onclick = (e) => {
       const x = (e.target as HTMLElement).dataset?.x;
+      if (x === 'close') {
+        sheet.remove();
+        return;
+      }
       if (x) {
         sheet.remove();
         if (x === 'solo') this.action('solo', document.body);
@@ -511,7 +517,7 @@ export class App {
       <div class="chatline"><b>血流成河·换三张</b>：108 张，换三张（四人各选 3 张同花色的牌，按 下家/对家/上家 方向一次性换过去）→ 定缺 → 碰杠胡。有缺门的牌必须先打完才能碰/胡。胡牌不退场，接着摸打，一手牌可以多次胡，一炮也能多响，一直打到牌墙摸完。</div>
       <div class="chatline"><b>算番</b>：平胡 1 番起，对对胡 +2、七对 +4、龙七对 +8、清一色 +4、金钩钓 +4，每有一组四张算 1 个「根」加 1 番，自摸/杠上花/抢杠胡各 +1；得分 = 2^(番-1)，封顶 32 分，点炮由放炮那家付，自摸三家各付。</div>
       <div class="chatline"><b>计时</b>：联机时轮到谁 40 秒不操作，就由电脑按最保守的一步替他走（叫分兜底 1 分、出牌兜底最小单张、棋类走第一个合法着法）。</div>
-      <div class="chatline"><b>杠分</b>：暗杠全桌各付 2 分，补杠各付 1 分，直杠由点杠的那家付 2 分；牌墙摸完就不能杠了。</div>
+      <div class="chatline"><b>杠分</b>：暗杠全桌各付 2 分，补杠各付 1 分，直杠由点杠的那家付 2 分；补杠被人抢杠胡，这一杠就不成立、杠分也不下；牌墙摸完就不能杠了。</div>
       </div>
       <div style="height:10px"></div>
       <button class="btn" data-close>知道了</button>

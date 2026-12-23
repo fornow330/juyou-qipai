@@ -431,7 +431,6 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
         if (act === 'bugang' && m && cnt >= 1 && takeN(st.hands[cur], t, 1)) {
           m.t = 'gang';
           log(`${cur}号 补杠 ${tileName(t)}`);
-          payGang(cur, 1, '补杠');
           yield say({ ev: 'gang', seat: cur, tile: t, kind: 'bugang' });
           // 抢杠胡：这一张被胡走，这一杠就不算成立
           let robbed = false;
@@ -446,13 +445,14 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
             }
           }
           if (robbed) {
-            // 抢杠胡：这 4 张仍然算一杠摆着（被胡的那张就是杠上的第 4 张）。
-            // 以前退回「碰」再退杠分，全桌会凭空少一张牌（108→107）。
-            log(`${cur}号 的杠被抢了`);
-          }
+            // 抢杠胡：这一杠不成立，所以不下「补杠」的杠分（杠分先付后退太绕，干脆等抢完再结）。
+            // 这 4 张仍然算是杠摆着（被胡的那张就是杠上的第 4 张），全桌牌数还是 108。
+            log(`${cur}号 的杠被抢了，补杠不成立、不下杠分`);
+          } else payGang(cur, 1, '补杠');
           // 补杠的人在血流成河里继续摸一张
           claimed = false;
-          st.gangFlag = true;
+          // 杠被抢了就不是「杠上摸的牌」，别再按杠上花加番
+          st.gangFlag = !robbed;
           continue;
         }
       }
