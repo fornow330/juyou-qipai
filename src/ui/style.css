@@ -84,6 +84,15 @@ button {
   padding: 4px 9px;
   border-radius: 999px;
 }
+/* 联机倒计时：轮到自己快超时了要显眼 */
+.top .pill.clock {
+  font-variant-numeric: tabular-nums;
+  color: var(--gold);
+}
+.top .pill.clock.warn {
+  color: #ffd9d9;
+  background: rgba(196, 60, 60, 0.45);
+}
 main {
   flex: 1;
   display: flex;

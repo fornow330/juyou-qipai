@@ -159,6 +159,12 @@ export class Table {
     }
     const seat = this.seats[a.seat];
     const ai = !seat || seat.ai || seat.away;
+    // 单机里坐在那儿的只有你自己，没人等着：别到点替你打牌。
+    // （以前单机也会 40 秒超时兜底，摆棋摆到一半、想牌想久了，牌和布阵会被电脑顶掉）
+    if (this.mode === 'solo' && !ai) {
+      this.deadline = 0;
+      return;
+    }
     const wait = ai ? AI_DELAY : Math.max(0, s.lastAt + TURN_MS - Date.now());
     this.deadline = Date.now() + wait;
     this.timer = setTimeout(() => this.autoStep(), wait);

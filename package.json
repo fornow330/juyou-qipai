@@ -1,6 +1,6 @@
 {
   "name": "juyou-qipai",
-  "version": "0.5.5",
+  "version": "0.5.6",
   "description": "聚友棋牌：斗地主 / 四人斗地主 / 军棋 / 象棋 / 血流成河换三张，锁步联机",
   "main": "index.js",
   "scripts": {

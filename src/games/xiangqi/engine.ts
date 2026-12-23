@@ -388,10 +388,12 @@ export function pickMove(st: XqState, depth = 3): [number, number] | null {
   if (repAfter(first[0], first[1]) === 0) return first;
   let alt: [number, number] | null = null;
   let bs = -Infinity;
+  // 换着法的时候也要按同样的层数算，只看一层会把好棋换掉
+  const d = depth > 1 ? depth - 1 : 1;
   for (const [f, t] of orderMoves(st.board, col)) {
     if (repAfter(f, t) > 0) continue;
     const cap = mk(bb, f, t);
-    const v = -search(bb, 1 - col, 1, -Infinity, Infinity);
+    const v = -search(bb, 1 - col, d, -Infinity, Infinity);
     umk(bb, f, t, cap);
     if (v > bs) {
       bs = v;

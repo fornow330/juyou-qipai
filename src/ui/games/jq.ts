@@ -207,6 +207,7 @@ function tipText(c: Ctx, v: any, ask: any, setup: boolean) {
     return `${win ? '你赢了' : '你输了'}（${v.reason}）`;
   }
   if (setup) return '布阵：点两个自己的棋子可以交换位置，军旗必须在大本营、地雷在底线两排';
+  if (v.phase === 'setup') return `等 ${esc(c.table.seats[ask?.seat]?.name || '对方')} 布阵…`;
   if (!ask) return '等待…';
   if (ask.seat === c.mySeat) return v.last ? `你出动（上一步：${v.last.text}）` : '你出动';
   return `等 ${esc(c.table.seats[ask.seat]?.name || '')} 走棋…`;

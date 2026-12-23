@@ -1,4 +1,4 @@
-import { Table, allGames, defById, myName, newId, type Seat } from '../net/table';
+import { Table, allGames, defById, myName, newId, TURN_MS, type Seat } from '../net/table';
 import type { GameDef } from '../core/session';
 import { renderDdz } from './games/ddz';
 import { renderXq } from './games/xq';
@@ -30,6 +30,7 @@ export class App {
   private seenChat = 0;
   private off: (() => void) | null = null;
   private toastTimer: any = null;
+  private clockTimer: any = null;
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -170,6 +171,7 @@ export class App {
         ${t.mode !== 'solo' && t.mode !== 'local' ? `<span class="pill">房间 ${esc(t.hostCode || this.code)}</span>` : '<span class="pill">单机</span>'}
         <span class="spacer"></span>
         <span class="pill" data-act="net">${t.mode === 'guest' ? (t.connected ? '在线' : '重连中') : t.mode === 'host' ? '房主' : '本机'}${t.rtt != null ? ` · ${t.rtt}ms` : ''}</span>
+        ${t.mode === 'host' || t.mode === 'guest' ? '<span class="pill clock" data-clock hidden></span>' : ''}
         <button class="btn sm ghost" data-act="leave">退出</button>
       </div>
       ${t.error ? `<div class="errbar">${esc(t.error)}<button class="btn sm" data-act="home">回首页</button></div>` : ''}
@@ -248,6 +250,7 @@ export class App {
       }
     }
     this.bind();
+    this.startClock();
   }
 
   bind() {
@@ -429,12 +432,50 @@ export class App {
   }
 
   leaveTable() {
+    this.stopClock();
     this.table?.leave();
     this.off?.();
     this.off = null;
     this.table = null;
     this.screen = 'home';
     this.render();
+  }
+
+  /** 联机时显示「还剩几秒」：40 秒到点会由电脑按最保守的一步替你走，
+   *  以前一点提示都没有，牌自己被打出去，看着就像 bug。这里只改一个小标签，不整页重绘。 */
+  private startClock() {
+    this.stopClock();
+    const t = this.table;
+    if (!t || this.screen !== 'game' || (t.mode !== 'host' && t.mode !== 'guest')) return;
+    const draw = () => {
+      const el = this.root.querySelector('[data-clock]') as HTMLElement | null;
+      const s = t.session;
+      if (!el) {
+        this.stopClock();
+        return;
+      }
+      if (!s || !s.ask || s.over) {
+        el.hidden = true;
+        return;
+      }
+      const left = Math.ceil((s.lastAt + TURN_MS - Date.now()) / 1000);
+      if (left <= 0 || left > 40) {
+        el.hidden = true;
+        return;
+      }
+      const mine = s.ask.seat === t.mySeat;
+      const who = mine ? '你' : t.seats[s.ask.seat]?.name || '对方';
+      el.hidden = false;
+      el.textContent = `⏳ ${who} ${left}s`;
+      el.classList.toggle('warn', mine && left <= 10);
+    };
+    draw();
+    this.clockTimer = setInterval(draw, 500);
+  }
+
+  private stopClock() {
+    if (this.clockTimer) clearInterval(this.clockTimer);
+    this.clockTimer = null;
   }
 
   netInfo() {
@@ -458,6 +499,9 @@ export class App {
       const prev = sheet.querySelector('#chat-in') as HTMLInputElement | null;
       const keepVal = prev ? prev.value : '';
       const hadFocus = !!prev && document.activeElement === prev;
+      // 新消息进来要能看见：原来重画后一直停在最上面，聊到后面看不见自己刚发的
+      const boxPrev = sheet.querySelector('#chatlines') as HTMLElement | null;
+      const atBottom = !boxPrev || boxPrev.scrollTop + boxPrev.clientHeight >= boxPrev.scrollHeight - 8;
       const lines = t.chat
         .slice(-40)
         .map((l) => `<div class="chatline"><b>${esc(l.name)}</b>：${esc(l.text)}</div>`)
@@ -472,6 +516,8 @@ export class App {
         </div>
         <div style="height:14px"></div>
       </div>`;
+      const boxNow = sheet.querySelector('#chatlines') as HTMLElement | null;
+      if (boxNow && atBottom) boxNow.scrollTop = boxNow.scrollHeight;
       const inp2 = sheet.querySelector('#chat-in') as HTMLInputElement | null;
       if (inp2 && keepVal) {
         inp2.value = keepVal;
@@ -519,7 +565,7 @@ export class App {
       <div class="chatline"><b>军棋</b>：25 子暗棋，行营不可被吃；铁路直行任意格，工兵可沿铁路拐弯；地雷只有工兵能挖，别的棋子碰上去自己死、雷还在；炸弹同归于尽；布阵时军旗在大本营、地雷在最后两排、炸弹不摆前线第一排；司令阵亡后军旗亮明；夺得军旗或对方无子可动获胜，连续 160 步无战斗判和。</div>
       <div class="chatline"><b>血流成河·换三张</b>：108 张，换三张（四人各选 3 张同花色的牌，按 下家/对家/上家 方向一次性换过去）→ 定缺 → 碰杠胡。有缺门的牌必须先打完才能碰/胡。胡牌不退场，接着摸打，一手牌可以多次胡，一炮也能多响，一直打到牌墙摸完。</div>
       <div class="chatline"><b>算番</b>：平胡 1 番起，对对胡 +2、七对 +4、龙七对 +8、清一色 +4、金钩钓 +4，每有一组四张算 1 个「根」加 1 番，自摸/杠上花/抢杠胡各 +1；得分 = 2^(番-1)，封顶 32 分，点炮由放炮那家付，自摸三家各付。</div>
-      <div class="chatline"><b>计时</b>：联机时轮到谁 40 秒不操作，就由电脑按最保守的一步替他走（叫分兜底 1 分、出牌兜底最小单张、棋类走第一个合法着法）。</div>
+      <div class="chatline"><b>计时</b>：联机时顶栏会显示「还剩几秒」，轮到谁 40 秒不操作，就由电脑按最保守的一步替他走（叫分兜底 1 分、出牌兜底最小单张、棋类走第一个合法着法）；单机练习不计时，想多久都行。</div>
       <div class="chatline"><b>杠分</b>：暗杠全桌各付 2 分，补杠各付 1 分，直杠由点杠的那家付 2 分；补杠被人抢杠胡，这一杠就不成立、杠分也不下；牌墙摸完就不能杠了。</div>
       </div>
       <div style="height:10px"></div>
