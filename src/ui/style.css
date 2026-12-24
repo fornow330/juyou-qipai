@@ -1377,3 +1377,11 @@ input.txt::placeholder {
   color: var(--muted);
   margin: -2px 0 8px;
 }
+
+/* 结算：每人自己的倍数 */
+.ddzover .res .per {
+  font-style: normal;
+  font-size: 10px;
+  color: var(--muted);
+  margin-left: 5px;
+}

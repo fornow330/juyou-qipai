@@ -308,7 +308,9 @@ export interface DzState {
   mult: number;
   bombs: number;
   bid: number;
-  phase: 'bid' | 'play' | 'over';
+  /** 每人是否加倍：地主加倍全局翻倍，农民加倍只影响他自己那份 */
+  dbl: number[];
+  phase: 'bid' | 'dbl' | 'play' | 'over';
   winner: number;
   result: { seat: number; score: number }[] | null;
   played: number; // 地主出牌次数（判春天）
@@ -322,7 +324,8 @@ export interface DzState {
   log: string[];
 }
 
-function aiBid(st: DzState, seat: number): number {
+/** 手牌够不够硬：王、2、A 和炸弹都算分 */
+function power(st: DzState, seat: number): number {
   const hs = st.hand[seat].map((c) => st.rank[c]);
   let p = 0;
   for (const r of hs) {
@@ -334,6 +337,18 @@ function aiBid(st: DzState, seat: number): number {
   const c = new Map<number, number>();
   for (const r of hs) c.set(r, (c.get(r) || 0) + 1);
   for (const v of c.values()) if (v === 4) p += 3;
+  return p;
+}
+
+/** 加不加倍：牌硬就加倍，地主还要看自己抢了几分 */
+function aiDbl(st: DzState, seat: number): number {
+  const p = power(st, seat);
+  if (seat === st.landlord) return p >= 9 || st.bid >= 3 ? 1 : 0;
+  return p >= 7 ? 1 : 0;
+}
+
+function aiBid(st: DzState, seat: number): number {
+  const p = power(st, seat);
   let want = 0;
   if (p >= 11) want = 3;
   else if (p >= 8) want = 2;
@@ -407,6 +422,7 @@ export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
     mult: 1,
     bombs: 0,
     bid: 0,
+    dbl: [],
     phase: 'bid',
     winner: -1,
     result: null,
@@ -441,6 +457,7 @@ export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
       st.spring = false;
       st.acts = new Array(seats).fill(null) as (string | null)[];
       st.trick = [];
+      st.dbl = new Array(seats).fill(0) as number[];
       st.phase = 'bid';
       st.log = [];
       yield say({ ev: 'deal', bottom: st.bottom.length });
@@ -480,9 +497,23 @@ export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
       st.acts = new Array(seats).fill(null) as (string | null)[];
       st.trick = [];
       st.hand[highSeat] = [...st.hand[highSeat], ...st.bottom].sort(sortCard(st));
-      st.phase = 'play';
       st.turn = highSeat;
       yield say({ ev: 'landlord', seat: highSeat, bottom: st.bottom.slice() });
+
+      // 加倍：从地主开始逐个问，抢到 3 分的人也可以选择不加倍
+      st.phase = 'dbl';
+      st.dbl = new Array(seats).fill(0) as number[];
+      for (let i = 0; i < seats; i++) {
+        const s = (highSeat + i) % seats;
+        const v: unknown = yield ask({ t: 'dbl', seat: s, d: {} });
+        const on = Number(v) === 1 ? 1 : 0;
+        st.dbl[s] = on;
+        st.acts[s] = on ? '加倍' : '不加倍';
+        yield say({ ev: 'dbl', seat: s, on });
+      }
+      st.acts = new Array(seats).fill(null) as (string | null)[];
+      st.phase = 'play';
+      st.turn = highSeat;
 
       // 出牌
       while (st.winner < 0) {
@@ -548,12 +579,19 @@ export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
       if (!lwin && st.played <= 1) mult *= 2; // 反春天
       st.finalMult = mult;
       st.spring = spring;
-      const unit = seats - 1;
+      const dblOf = (s: number) => (st.dbl[s] ? 2 : 1);
       st.result = [];
+      const liMul = mult * dblOf(li);
+      let liScore = 0;
       for (let s = 0; s < seats; s++) {
-        if (s === li) st.result.push({ seat: s, score: (lwin ? 1 : -1) * unit * mult });
-        else st.result.push({ seat: s, score: (lwin ? -1 : 1) * mult });
+        if (s === li) continue;
+        // 农民自己加倍只翻他和地主这一份
+        const score = (lwin ? -1 : 1) * liMul * dblOf(s);
+        liScore -= score;
+        st.result.push({ seat: s, score });
       }
+      st.result.unshift({ seat: li, score: liScore });
+      st.result.sort((a, b) => a.seat - b.seat);
       yield say({
         ev: 'over',
         winner: st.winner,
@@ -623,6 +661,7 @@ export function view(st: DzState, seat: number) {
     mult: st.mult,
     finalMult: st.finalMult,
     spring: st.spring,
+    dbl: st.dbl,
     bombs: st.bombs,
     bid: st.bid,
     winner: st.winner,
@@ -643,7 +682,8 @@ function def(id: string, name: string, decks: number, seats: number, desc: strin
     desc,
     create: (cfg) => create({ ...cfg, seats, opts: { ...(cfg.opts || {}), decks } }),
     view,
-    ai: (st: DzState, a: Ask) => (a.t === 'bid' ? aiBid(st, a.seat) : aiPlay(st, a.seat)),
+    ai: (st: DzState, a: Ask) =>
+      a.t === 'bid' ? aiBid(st, a.seat) : a.t === 'dbl' ? aiDbl(st, a.seat) : aiPlay(st, a.seat),
     auto: (st: DzState, a: Ask) => (a.t === 'bid' ? ((a.d?.high ?? 0) === 0 ? 1 : 0) : autoPlay(st, a.seat)),
   };
 }

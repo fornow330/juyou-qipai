@@ -60,14 +60,71 @@ describe('斗地主', () => {
         let n = 0;
         while (s.ask && n++ < 3000) s.answer(def.ai(s.state, s.ask));
         const unit = def.min - 1;
-        const mult: number = s.state.finalMult;
-        for (const r of s.state.result) {
-          expect(Math.abs(r.score)).toBe(r.seat === s.state.landlord ? unit * mult : mult);
+        const st: any = s.state;
+        const mult: number = st.finalMult;
+        const li = st.landlord;
+        const dm = (x: number) => (st.dbl[x] ? 2 : 1);
+        let liScore = 0;
+        for (const r of st.result) {
+          if (r.seat === li) continue;
+          expect(Math.abs(r.score)).toBe(mult * dm(li) * dm(r.seat));
+          liScore -= r.score;
         }
-        expect(s.state.result.reduce((a: number, r: any) => a + r.score, 0)).toBe(0);
+        expect(st.result.find((r: any) => r.seat === li).score).toBe(liScore);
+        expect(Math.abs(liScore)).toBeGreaterThanOrEqual(unit * mult);
+        expect(st.result.reduce((a: number, r: any) => a + r.score, 0)).toBe(0);
       }
     }
   }, 60000);
+  it('地主定了先问加倍，每座位只问一次且答案只能是 0/1', () => {
+    for (const def of [doudizhu3, doudizhu4]) {
+      for (let g = 0; g < 8; g++) {
+        const s = new Session(def, { seed: 3300 + g, seats: def.min, opts: {} });
+        const seen = new Map<number, number>();
+        let n = 0;
+        let phaseOk = true;
+        while (s.ask && n++ < 3000) {
+          const a: any = s.ask;
+          if (a.t === 'dbl') {
+            phaseOk = phaseOk && s.state.phase === 'dbl';
+            seen.set(a.seat, (seen.get(a.seat) || 0) + 1);
+            s.answer(g % 2);
+          } else {
+            s.answer(def.ai(s.state, a));
+          }
+        }
+        expect(phaseOk).toBe(true);
+        expect(seen.size).toBe(def.min);
+        for (const v of seen.values()) expect(v).toBe(1);
+        expect(s.state.phase).toBe('over');
+      }
+    }
+  }, 60000);
+
+  it('地主加倍把全局翻倍，农民加倍只翻自己那份', () => {
+    for (const def of [doudizhu3, doudizhu4]) {
+      for (let g = 0; g < 6; g++) {
+        const s = new Session(def, { seed: 7700 + g, seats: def.min, opts: {} });
+        let n = 0;
+        while (s.ask && n++ < 3000) {
+          const a: any = s.ask;
+          // 地主加倍，农民一律不加倍
+          if (a.t === 'dbl') s.answer(a.seat === s.state.landlord ? 1 : 0);
+          else s.answer(def.ai(s.state, a));
+        }
+        const st: any = s.state;
+        const li = st.landlord;
+        const base = st.finalMult;
+        for (const r of st.result) {
+          if (r.seat === li) continue;
+          // 地主加倍 → 每个农民这一份都翻倍；农民自己没加倍，不再叠
+          expect(Math.abs(r.score)).toBe(base * 2);
+        }
+        expect(st.result.reduce((a: number, r: any) => a + r.score, 0)).toBe(0);
+      }
+    }
+  }, 60000);
+
   it('农民不压队友的牌（只剩一手能走完的除外）', () => {
     for (const def of [doudizhu3, doudizhu4]) {
       for (let g = 0; g < 25; g++) {

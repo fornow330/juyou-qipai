@@ -41,6 +41,17 @@ function nameOf(c: Ctx, seat: number) {
 }
 
 /** 结算倍数怎么翻上去的，一行写清楚：叫分 × 单位 × 炸弹 × 春天 */
+/** 谁加了倍（地主加倍全局翻，农民加倍只翻自己那份） */
+const dblBreak = (v: any, c: Ctx) => {
+  const parts: string[] = [];
+  (v.dbl || []).forEach((x: number, s: number) => {
+    if (!x) return;
+    const nm = s === v.mySeat ? '你' : c.table.seats[s]?.name || `座位${s}`;
+    parts.push(`${nm}${s === v.landlord ? '（地主）' : ''}加倍 ×2`);
+  });
+  return parts.join(' · ');
+};
+
 /** 结算倍数怎么翻上去的：叫分 × 单位 × 炸弹 × 春天，一行写清楚 */
 const multBreak = (v: any) => {
   const base = v.mult ?? 1;
@@ -57,13 +68,19 @@ const multBreak = (v: any) => {
 };
 
 const lwinSpring = (v: any) => v.result && v.result.some((r: any) => r.seat === v.landlord && r.score > 0);
-const totalMult = (v: any) => (v.phase === 'over' ? (v.finalMult ?? 1) : (v.mult ?? 1) * Math.pow(2, v.bombs || 0));
+const totalMult = (v: any) => {
+  const base = (v.mult ?? 1) * Math.pow(2, v.bombs || 0);
+  if (v.phase === 'over') return v.finalMult ?? 1;
+  const liDouble = v.dbl && v.landlord >= 0 && v.dbl[v.landlord] ? 2 : 1;
+  const meDouble = v.dbl && v.dbl[v.mySeat] ? 2 : 1;
+  return base * liDouble * meDouble;
+};
 
 /** 一个座位：头像 + 名字 + 剩几张 + 地主帽 + 动作气泡 */
 function seatHtml(c: Ctx, v: any, s: number, me: boolean) {
   const st = c.table.seats[s];
   const isL = v.landlord === s;
-  const turn = v.turn === s && v.phase === 'play';
+  const turn = v.turn === s && (v.phase === 'play' || v.phase === 'dbl');
   const act = v.acts ? v.acts[s] : null;
   const bubble = act ? `<span class="bub">${esc(act)}</span>` : '';
   const left = v.counts[s];
@@ -71,7 +88,9 @@ function seatHtml(c: Ctx, v: any, s: number, me: boolean) {
     <div class="ava">${AVATAR[s % AVATAR.length]}${isL ? '<b class="crown">地主</b>' : ''}</div>
     <div class="who">
       <div class="nm">${esc(st?.name || '电脑')}${st?.away ? '<i class="away">断线</i>' : ''}</div>
-      <div class="cnt">${v.phase === 'bid' ? '叫分中' : `剩 ${left} 张`}</div>
+      <div class="cnt">${
+        v.phase === 'bid' ? '叫分中' : v.phase === 'dbl' ? '选加倍' : `${v.dbl && v.dbl[s] ? '加倍 · ' : ''}剩 ${left} 张`
+      }</div>
       ${!me && v.phase !== 'bid' ? backHtml(left) : ''}
     </div>
     ${bubble}
@@ -157,6 +176,10 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
             : `<button class="btn round" data-bid="${x}">${x} 分</button>`,
         )
         .join('');
+    } else if (ask.t === 'dbl') {
+      actions = `
+        <button class="btn" data-dbl="1">加倍</button>
+        <button class="btn ghost" data-dbl="0">不加倍</button>`;
     } else if (ask.t === 'play') {
       const free = ask.d.free;
       const canBeat = free
@@ -181,10 +204,14 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
         ? ask.d.high
           ? `有人叫到 ${ask.d.high} 分，要不要加？`
           : '轮到你叫分'
-        : '轮到你出牌'
+        : ask.t === 'dbl'
+          ? '要不要加倍？'
+          : '轮到你出牌'
       : v.phase === 'bid'
         ? `等 ${esc(nameOf(c, ask.seat))} 叫分…`
-        : `等 ${esc(nameOf(c, ask.seat))} 出牌…`;
+        : v.phase === 'dbl'
+          ? `等 ${esc(nameOf(c, ask.seat))} 选加倍…`
+          : `等 ${esc(nameOf(c, ask.seat))} 出牌…`;
 
   const mult = totalMult(v);
   el.innerHTML = `<div class="ddz">
@@ -220,6 +247,9 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
   });
   el.querySelectorAll('[data-bid]').forEach((n) => {
     (n as HTMLElement).onclick = () => c.answer(Number((n as HTMLElement).dataset.bid));
+  });
+  el.querySelectorAll('[data-dbl]').forEach((n) => {
+    (n as HTMLElement).onclick = () => c.answer(Number((n as HTMLElement).dataset.dbl));
   });
   const pb = el.querySelector('[data-play]') as HTMLElement | null;
   if (pb)
@@ -279,7 +309,13 @@ function overlay(el: HTMLElement, c: Ctx, v: any) {
     .sort((a: any, b: any) => b.score - a.score)
     .map((r: any) => {
       const nm = c.table.seats[r.seat]?.name || `座位${r.seat}`;
-      return `<div class="res"><span class="${r.score > 0 ? 'win' : ''}">${esc(nm)}${v.landlord === r.seat ? '（地主）' : ''}</span><span class="${r.score > 0 ? 'win' : ''}">${r.score > 0 ? '+' : ''}${r.score}</span></div>`;
+      const dbls = v.dbl || [];
+      const liMul = dbls[v.landlord] ? 2 : 1;
+      const per = r.seat === v.landlord ? null : (v.finalMult ?? 1) * liMul * (dbls[r.seat] ? 2 : 1);
+      const tag = r.seat === v.landlord ? '（地主）' : dbls[r.seat] ? '（加倍）' : '';
+      return `<div class="res"><span class="${r.score > 0 ? 'win' : ''}">${esc(nm)}${tag}${
+        per ? `<i class="per">×${per}</i>` : ''
+      }</span><span class="${r.score > 0 ? 'win' : ''}">${r.score > 0 ? '+' : ''}${r.score}</span></div>`;
     })
     .join('');
   const lwin = v.winner === v.landlord;
@@ -301,7 +337,9 @@ function overlay(el: HTMLElement, c: Ctx, v: any) {
       .filter(Boolean)
       .join(' · ')}</div>
     <div class="obig">×${v.finalMult ?? 1}</div>
-    <div class="ofx">${multBreak(v)}</div>
+    <div class="ofx">${multBreak(v)}${
+      v.dbl && v.dbl.some((x: number) => x) ? '<br>' + dblBreak(v, c) : ''
+    }</div>
     <div class="orows">${rows}</div>
     ${canAgain ? '<button class="btn" data-again>再来一局</button>' : '<div class="sub">等房主开下一局</div>'}
     <div style="height:10px"></div>
