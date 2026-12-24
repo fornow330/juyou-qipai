@@ -108,3 +108,30 @@ export const sfxWin = () => {
 export const sfxLose = () => {
   [392, 311].forEach((f, i) => tone(f, 0.22, 0.12, 'sine', i * 0.13));
 };
+
+/** 落子 / 碰杠：木头条敲在桌面 */
+export const sfxClack = () => {
+  tone(220, 0.045, 0.12, 'square');
+  noise(0.04, 0.09, 0, 2400);
+};
+
+/** 吃子 / 同归于尽：比落子重 */
+export const sfxCapture = () => {
+  tone(140, 0.12, 0.2, 'triangle', 0, 90);
+  noise(0.1, 0.12, 0, 1800);
+};
+
+/** 胡牌：明亮上行 */
+export const sfxHu = () => {
+  [659, 784, 988].forEach((f, i) => tone(f, 0.14, 0.13, 'triangle', i * 0.07));
+};
+
+/** 通用「状态变了才响一次」：每款游戏给一个 sig 快照，变了就回调 */
+const seen = new Map<string, any>();
+export const sfxStep = (key: string, sig: string, on: (prev: string | undefined) => void) => {
+  const prev = seen.get(key);
+  if (prev !== sig) {
+    seen.set(key, sig);
+    on(prev);
+  }
+};

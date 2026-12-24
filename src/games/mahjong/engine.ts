@@ -610,6 +610,20 @@ function nextActive(st: MjState, cur: number): number {
   return cur;
 }
 
+/** 听牌：手上是 3n+1 张时，逐张试摸能胡的就是听口 */
+export function tingOf(hand: number[], melds: Meld[], missing: number): number[] {
+  if (missing < 0 || hand.length % 3 !== 1) return [];
+  const c = new Array(27).fill(0) as number[];
+  for (const t of hand) c[t]++;
+  const out: number[] = [];
+  for (let t = 0; t < 27; t++) {
+    if (suitOf(t) === missing) continue;
+    if (c[t] >= 4) continue;
+    if (canHu(hand, melds, missing, t)) out.push(t);
+  }
+  return out;
+}
+
 export function view(st: MjState, seat: number) {
   return {
     game: 'mahjong',
@@ -627,6 +641,8 @@ export function view(st: MjState, seat: number) {
     phase: st.phase,
     dir: st.dir,
     drawn: st.turn === seat ? st.drawn : -1,
+    // 只在自己没摸牌（13/10/7 张这种等牌姿势）时算听口，摸了牌得先打出去才算
+    ting: st.phase === 'play' && (st.turn !== seat || st.drawn < 0) ? tingOf(st.hands[seat] || [], st.melds[seat] || [], st.missing[seat]) : [],
     lastDiscard: st.lastDiscard,
     wall: st.wall.length,
     out: st.out,

@@ -1,4 +1,5 @@
 import type { Ctx } from '../app';
+import { sfxCapture, sfxClack, sfxLose, sfxStep, sfxWin } from '../sfx';
 import { clearOver, showOver } from './overbox';
 import { pseat } from './seat';
 import { PIECE_TXT, colorOf, idx, legalMoves, typeOf } from '../../games/xiangqi/engine';
@@ -55,6 +56,20 @@ export function renderXq(el: HTMLElement, c: Ctx) {
   const opp = 1 - c.mySeat;
   const oppName = c.table.seats[opp]?.name || '电脑';
 
+  {
+    // 落子 / 吃子 / 收局各响一次；只在步数或结果真的变了才响
+    const st = ((c.table.session && c.table.session.state) || {}) as any;
+    sfxStep('xq:move', `m${st.moveNo || 0}`, (prev) => {
+      if (prev === undefined || !v.last) return;
+      (v.last.cap ? sfxCapture : sfxClack)();
+    });
+    if (v.phase === 'over') {
+      sfxStep('xq:over', `o${v.winner}:${v.reason}:${st.moveNo || 0}`, (prev) => {
+        if (prev === undefined) return;
+        (v.winner === c.mySeat ? sfxWin : sfxLose)();
+      });
+    }
+  }
   el.innerHTML = `<div class="tablewrap">
     <div class="opps">
       ${pseat({

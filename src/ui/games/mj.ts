@@ -1,6 +1,7 @@
 import type { Ctx } from '../app';
 import { SUITS, suitOf, tileName } from '../../games/mahjong/engine';
 import { pseat } from './seat';
+import { sfxClack, sfxHu, sfxLose, sfxPass, sfxStep, sfxWin } from '../sfx';
 
 let sel: number[] = [];
 let lastQid = -1;
@@ -152,13 +153,41 @@ export function renderMj(el: HTMLElement, c: Ctx) {
             }`
           : `等 ${esc(c.table.seats[ask.seat]?.name || '')}…`;
 
+  {
+    // 麻将：打牌轻、碰杠脆、胡牌亮；胡了几次就响几次
+    const st = ((c.table.session && c.table.session.state) || {}) as any;
+    const wins = (v.wins || []).length;
+    const melds = (v.melds || []).reduce((a: number, ms: any[]) => a + ms.length, 0);
+    const dis = (v.discards || []).reduce((a: number, row: any[]) => a + row.length, 0);
+    sfxStep('mj:hu', `hu${wins}`, (prev) => {
+      if (prev === undefined || wins === 0) return;
+      sfxHu();
+    });
+    sfxStep('mj:meld', `md${melds}`, (prev) => {
+      if (prev === undefined) return;
+      sfxClack();
+    });
+    sfxStep('mj:dis', `d${dis}`, (prev) => {
+      if (prev === undefined) return;
+      sfxPass();
+    });
+    if (v.phase === 'over') {
+      sfxStep('mj:over', `o${(v.scores || []).join(',')}`, (prev) => {
+        if (prev === undefined) return;
+        const me = v.scores[v.seat] ?? 0;
+        (me > 0 ? sfxWin : sfxLose)();
+      });
+    }
+  }
   el.innerHTML = `<div class="tablewrap">
     <div class="opps mj-opps">${opps}</div>
     <div class="mj">
       <div class="river">${rivers}</div>
       <div class="melds">${myMelds}</div>
       <div class="myrow${tight}">${handHtml}</div>
-      <div class="tip">${tip}${v.missing[me] >= 0 ? ` · 我缺${SUITS[v.missing[me]]}` : ''}${v.lastDiscard ? ` · ${esc(c.table.seats[v.lastDiscard.seat]?.name || '')} 打 ${tileName(v.lastDiscard.tile)}` : ''} · 牌墙 ${v.wall}</div>
+      <div class="tip">${tip}${v.missing[me] >= 0 ? ` · 我缺${SUITS[v.missing[me]]}` : ''}${
+        v.ting && v.ting.length ? ` · <b class="ting">听 ${v.ting.map((t: number) => tileName(t)).join('、')}</b>` : ''
+      }${v.ting && v.ting.length === 0 && v.phase === 'play' && hand.length % 3 === 1 ? ' · 未听' : ''}${v.lastDiscard ? ` · ${esc(c.table.seats[v.lastDiscard.seat]?.name || '')} 打 ${tileName(v.lastDiscard.tile)}` : ''} · 牌墙 ${v.wall}</div>
       <div class="actions">${actions}</div>
     </div>
   </div>`;

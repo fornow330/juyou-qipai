@@ -426,7 +426,7 @@ export function repetitionResult(hist: { k: string; by: number; chk: number }[],
 export interface XqState {
   board: number[];
   turn: number;
-  last: { from: number; to: number } | null;
+  last: { from: number; to: number; cap?: boolean } | null;
   moveNo: number;
   quiet: number;
   reps: Record<string, number>;
@@ -477,7 +477,7 @@ export function create(_cfg: GameCfg): { state: XqState; flow: Flow } {
       const captured = st.board[mv[1]] !== 0;
       st.board[mv[1]] = st.board[mv[0]];
       st.board[mv[0]] = 0;
-      st.last = { from: mv[0], to: mv[1] };
+      st.last = { from: mv[0], to: mv[1], cap: captured };
       st.moveNo++;
       st.quiet = captured ? 0 : st.quiet + 1;
       st.turn = 1 - col;

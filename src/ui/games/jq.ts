@@ -1,4 +1,5 @@
 import type { Ctx } from '../app';
+import { sfxBomb, sfxCapture, sfxClack, sfxLose, sfxStep, sfxWin } from '../sfx';
 import {
   T_NAME,
   cell,
@@ -89,6 +90,24 @@ export function renderJq(el: HTMLElement, c: Ctx) {
   }
 
   const legalFrom = new Set((v.moves || []).map((m: any) => m.from));
+  {
+    // 军棋：每走一步响一次，吃子重一点，炸弹用闷响，收局分胜负
+    const st = ((c.table.session && c.table.session.state) || {}) as any;
+    const n = (st.log || []).length + (st.moveNo || 0);
+    sfxStep('jq:move', `m${n}`, (prev) => {
+      if (prev === undefined || !v.last) return;
+      const t = String(v.last.text || '');
+      if (t.includes('炸弹') || t.includes('同归')) sfxBomb();
+      else if (t.includes('吃') || t.includes('阵亡') || t.includes('军旗')) sfxCapture();
+      else sfxClack();
+    });
+    if (v.phase === 'over') {
+      sfxStep('jq:over', `o${v.winner}:${v.reason}`, (prev) => {
+        if (prev === undefined) return;
+        (v.winner === c.mySeat ? sfxWin : sfxLose)();
+      });
+    }
+  }
   el.innerHTML = `<div class="tablewrap">
     <div class="opps">
       ${pseat({
