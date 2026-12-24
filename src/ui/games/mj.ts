@@ -65,17 +65,34 @@ export function renderMj(el: HTMLElement, c: Ctx) {
     })
     .join('');
 
-  // 四家牌河
-  const rivers = [0, 1, 2, 3]
-    .map((s) => {
-      const st = c.table.seats[s];
-      const tiles = (v.discards[s] || []).slice(-24).map((t: number) => tileHtml(t, 'mini')).join('');
-      return `<div class="priver">
-        <div class="who"><span>${s === me ? '我' : esc(st?.name || `座位${s}`)}</span><span>${v.huN && v.huN[s] ? `胡${v.huN[s]}` : ''}</span></div>
-        <div>${tiles}</div>
-      </div>`;
-    })
-    .join('');
+  // 牌河：谁的牌堆在谁面前——三个对家挤在上排，我的牌河摊在中间
+  const riverOf = (s: number, cls: string) => {
+    const st = c.table.seats[s];
+    const tiles = (v.discards[s] || [])
+      .slice(-30)
+      .map((t: number) => tileHtml(t, 'mini'))
+      .join('');
+    const nm = s === me ? '我' : esc(st?.name || `座位${s}`);
+    const hu = v.huN && v.huN[s] ? `<b class="hu">胡${v.huN[s]}</b>` : '';
+    return `<div class="priver ${cls}">
+      <div class="who"><span>${nm}</span>${hu}</div>
+      <div class="tiles">${tiles || '<span class="none">还没打牌</span>'}</div>
+    </div>`;
+  };
+  const riverTop = [1, 2, 3].map((k) => riverOf((me + k) % 4, 'opp')).join('');
+  // 三家牌河在上排，我的牌河摆在手牌正上方（自己面前），中间留牌墙
+  const rivers = `<div class="river">
+      <div class="rtop">${riverTop}</div>
+    </div>
+    <div class="mj-mid">
+      <div class="mnews">${(v.log || [])
+        .slice(-4)
+        .reverse()
+        .map((t: string) => `<div>${esc(String(t).replace(/^(\d)号/, (m, d) => c.table.seats[+d]?.name || `${d}号`))}</div>`)
+        .join('')}</div>
+      <div class="wal"><b>${v.wall}</b><span>牌墙剩余</span></div>
+    </div>
+    ${riverOf(me, 'mine')}`;
 
   const myMelds = (v.melds[me] || [])
     .map((m: any) => {
@@ -182,7 +199,7 @@ export function renderMj(el: HTMLElement, c: Ctx) {
   el.innerHTML = `<div class="tablewrap">
     <div class="opps mj-opps">${opps}</div>
     <div class="mj">
-      <div class="river">${rivers}</div>
+      ${rivers}
       <div class="melds">${myMelds}</div>
       <div class="myrow${tight}">${handHtml}</div>
       <div class="tip">${tip}${v.missing[me] >= 0 ? ` · 我缺${SUITS[v.missing[me]]}` : ''}${
