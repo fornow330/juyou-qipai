@@ -1,5 +1,6 @@
 import type { Ctx } from '../app';
 import { RANK_TXT, SUIT_TXT, beats, detect, genMoves } from '../../games/doudizhu/engine';
+import { sfxBomb, sfxChip, sfxLose, sfxPass, sfxPlay, sfxWin } from '../sfx';
 
 /* 界面照欢乐斗地主摆：自己在下、对手左右、底牌和倍数在顶、出过的牌摆在桌子中间，
    叫分 / 不出用气泡贴在头像边上。出牌规则和锁步同步都在引擎里，这里只管好看、好点。 */
@@ -12,6 +13,8 @@ let lastQid = -1;
 let lastSession: any = null;
 /** 玩家点「看牌面」关掉结算层后，本局别再自己弹回来 */
 let shownOver = false;
+/** 上帧的响声状态：靠它比对出「谁刚出牌 / 刚过牌 / 刚叫分 / 刚炸弹 / 刚收局」 */
+let sfxPrev = { qid: -1, trick: '', acts: '', bombs: 0, phase: '', done: false };
 
 const rankOf = (v: any, c: number) => v.rank[c];
 const AVATAR = ['🧑', '😺', '🐼', '🦊'];
@@ -34,6 +37,9 @@ function cardHtml(c: number, v: any, extra = '') {
 function backHtml(n: number) {
   return `<span class="backs">${'<i></i>'.repeat(3)}</span>`;
 }
+
+/** 一局的钥匙：换局要重置响声状态 */
+const askQid = (ask: any, v: any) => (ask ? ask.qid : `p:${v.turn}:${v.phase}`);
 
 function nameOf(c: Ctx, seat: number) {
   const s = c.table.seats[seat];
@@ -90,7 +96,7 @@ function seatHtml(c: Ctx, v: any, s: number, me: boolean) {
       <div class="nm">${esc(st?.name || '电脑')}${st?.away ? '<i class="away">断线</i>' : ''}</div>
       <div class="cnt">${
         v.phase === 'bid' ? '叫分中' : v.phase === 'dbl' ? '选加倍' : `${v.dbl && v.dbl[s] ? '加倍 · ' : ''}剩 ${left} 张`
-      }</div>
+      }</div>${!me && v.phase === 'play' && left > 0 && left <= 2 ? `<div class="warn">只剩 ${left} 张</div>` : ''}
       ${!me && v.phase !== 'bid' ? backHtml(left) : ''}
     </div>
     ${bubble}
@@ -115,6 +121,33 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
   }
   const myTurn = !!ask && ask.seat === c.mySeat;
   const last = v.last;
+
+  // —— 声音：只在「状态真的变了」的时候响一次，重渲染不重复 ——
+  {
+    const trickKey = (v.trick || []).map((t: any) => `${t.seat}:${t.cards.length}`).join(',');
+    const actsKey = (v.acts || []).join('|');
+    const fresh = sfxPrev.qid !== askQid(ask, v);
+    if (fresh) sfxPrev = { qid: askQid(ask, v), trick: '', acts: '', bombs: v.bombs || 0, phase: '', done: false };
+    if (trickKey !== sfxPrev.trick) {
+      // 谁刚把牌甩上桌 —— 炸弹要多一声闷响
+      if ((v.bombs || 0) > sfxPrev.bombs) sfxBomb();
+      else if (trickKey) sfxPlay();
+    } else if (actsKey !== sfxPrev.acts) {
+      const a: string[] = v.acts || [];
+      if (a.some((x) => x === '不出' || x === '要不起')) sfxPass();
+      if (a.some((x) => x && /分$/.test(x))) sfxChip();
+      if (a.some((x) => x === '加倍')) sfxChip();
+    }
+    if (v.phase === 'over' && !sfxPrev.done) {
+      sfxPrev.done = true;
+      const mine = (v.result || []).find((r: any) => r.seat === c.mySeat);
+      if (mine) (mine.score > 0 ? sfxWin : sfxLose)();
+    }
+    sfxPrev.trick = trickKey;
+    sfxPrev.acts = actsKey;
+    sfxPrev.bombs = v.bombs || 0;
+    sfxPrev.phase = v.phase;
+  }
 
   // 对家：从我的下家往回排，左边一个、右边一个（四人时中间再放一个）
   const others: number[] = [];

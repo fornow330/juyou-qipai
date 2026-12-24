@@ -4,6 +4,7 @@ import { renderDdz } from './games/ddz';
 import { renderXq } from './games/xq';
 import { renderJq } from './games/jq';
 import { renderMj } from './games/mj';
+import { isMuted, setMuted, unlockAudio } from './sfx';
 
 const ICONS: Record<string, string> = { ddz3: '🃏', ddz4: '🃏', xiangqi: '♟', junqi: '🎖', majiang: '🀄' };
 
@@ -196,6 +197,7 @@ export class App {
     return `<div class="actions" style="padding-top:6px">
       <button class="btn sm ghost" data-act="chat">💬 聊天${n ? ` (${n})` : ''}</button>
       <button class="btn sm ghost" data-act="rules">规则</button>
+      <button class="btn sm ghost" data-act="mute" title="开关音效">${isMuted() ? '🔇' : '🔊'}</button>
     </div>`;
   }
 
@@ -397,6 +399,11 @@ export class App {
         break;
       case 'rules':
         this.openRules();
+        break;
+      case 'mute':
+        setMuted(!isMuted());
+        this.render();
+        this.toast(isMuted() ? '已静音' : '音效已开');
         break;
       case 'net':
         this.toast(this.netInfo());

@@ -1385,3 +1385,23 @@ input.txt::placeholder {
   color: var(--muted);
   margin-left: 5px;
 }
+
+/* 斗地主：对手要跑完了，红字催一下 */
+.ddz .seat .cnt {
+  white-space: nowrap;
+}
+.ddz .seat .warn {
+  display: inline-block;
+  margin-top: 2px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  color: #ffdede;
+  background: rgba(214, 62, 62, 0.5);
+  animation: warn-pulse 1.1s ease-in-out infinite;
+}
+@keyframes warn-pulse {
+  50% {
+    background: rgba(214, 62, 62, 0.85);
+  }
+}
