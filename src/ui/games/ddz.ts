@@ -121,8 +121,7 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
     </div>`;
   };
   const zonesHtml = `<div class="pzones">
-      ${zone(leftSeat, 'l')}${midSeat >= 0 ? zone(midSeat, 'top') : ''}${zone(rightSeat, 'r')}
-      ${zone(c.mySeat, 'me')}
+      ${zone(leftSeat, 'l')}${zone(rightSeat, 'r')}${zone(c.mySeat, 'me')}
     </div>`;
   // 手牌：一排摆开，牌多就压得更紧（17 张和 20 张都要塞进一屏）
   const hand: number[] = (v.hand || []).slice().sort((a: number, b: number) => v.rank[a] - v.rank[b] || v.suit[a] - v.suit[b]);
@@ -135,7 +134,14 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
       const n = r.length;
       // 46px 宽的牌 + 步进 → 整排刚好铺满，不滚动也不换行
       const step = n > 1 ? Math.min(32, Math.max(12, Math.floor((avail - 40) / (n - 1)))) : 0;
-      return `<div class="hand" style="--st:${step}px">${r.map((x) => cardHtml(x, v)).join('')}</div>`;
+      const rot = n > 1 ? Math.min(0.34, 6 / (n - 1)) : 0;
+      return `<div class="hand" style="--st:${step}px;--n:${n};--rot:${rot.toFixed(3)}deg">${r
+        .map((x, i) => {
+          const off = i - (n - 1) / 2;
+          const dy = Math.min(4, off * off * 0.2);
+          return cardHtml(x, v).replace('<div class="card', `<div style="--i:${i};--dy:${dy.toFixed(1)}px" class="card`);
+        })
+        .join('')}</div>`;
     })
     .join('');
 
@@ -153,10 +159,13 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
         .join('');
     } else if (ask.t === 'play') {
       const free = ask.d.free;
+      const canBeat = free
+        ? true
+        : genMoves(hand, v.rank).some((m: any) => beats(v.last?.pat ?? null, m.pat));
       actions = `
         <button class="btn ghost" data-hint>提示</button>
         <button class="btn" data-play>出牌</button>
-        ${free ? '' : '<button class="btn ghost" data-pass>不要</button>'}`;
+        ${free ? '' : `<button class="btn ghost" data-pass>${canBeat ? '不要' : '要不起'}</button>`}`;
     }
   } else if (v.phase === 'over' && c.table.mode !== 'guest') {
     // 结算层点「看牌面」关掉以后，页面上还得有个地方能开下一局，不然只能退房
@@ -187,6 +196,7 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
       <div class="col">${leftSeat >= 0 ? seatHtml(c, v, leftSeat, false) : ''}</div>
       <div class="mid">
         ${midSeat >= 0 ? seatHtml(c, v, midSeat, false) : ''}
+        ${midSeat >= 0 ? zone(midSeat, 'top') : ''}
         <div class="felt"><div class="playzone idle"><div class="plabel">${v.phase === 'bid' ? '叫分抢地主' : '新的一手'}</div></div></div>
       </div>
       <div class="col">${rightSeat >= 0 ? seatHtml(c, v, rightSeat, false) : ''}</div>
@@ -281,11 +291,15 @@ function overlay(el: HTMLElement, c: Ctx, v: any) {
   div.dataset.ddzover = '1';
   div.innerHTML = `<div class="card2 ddzover">
     <div class="verdict ${mine && mine.score > 0 ? 'w' : 'l'}">${
-      mine ? (mine.score > 0 ? (lwin ? '地主赢了' : '农民赢了') : '你输了') : '本局结束'
+      mine ? (mine.score > 0 ? '你赢了' : '你输了') : '本局结束'
     }</div>
-    <div class="osub">${v.winner >= 0 ? `${esc(c.table.seats[v.winner]?.name || '')} 先出完` : ''}${
-      spring ? (lwinSpring(v) ? ' · 春天 ×2' : ' · 反春天 ×2') : ''
-    }</div>
+    <div class="osub">${[
+      lwin ? '地主胜' : '农民胜',
+      v.winner >= 0 ? `${esc(c.table.seats[v.winner]?.name || '')}先出完` : '',
+      spring ? (lwinSpring(v) ? '春天 ×2' : '反春天 ×2') : '',
+    ]
+      .filter(Boolean)
+      .join(' · ')}</div>
     <div class="obig">×${v.finalMult ?? 1}</div>
     <div class="ofx">${multBreak(v)}</div>
     <div class="orows">${rows}</div>

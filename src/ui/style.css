@@ -1105,7 +1105,7 @@ input.txt::placeholder {
   justify-content: center;
   align-items: flex-end;
   width: 100%;
-  padding: 12px 0 0;
+  padding: 12px 0 6px;
   margin-top: 4px;
   min-height: 0;
 }
@@ -1115,6 +1115,12 @@ input.txt::placeholder {
   margin-left: calc(var(--st, 20px) - 40px);
   border-radius: 6px;
   will-change: transform;
+  /* 手牌按序号排成一道上弧：中间高、两边低并微微外倾 */
+  --off: calc(var(--i, 0) - (var(--n, 1) - 1) / 2);
+  transform: rotate(calc(var(--off) * var(--rot, 0deg)))
+    translateY(calc(var(--lift, 0px) + var(--dy, 0px)));
+  transform-origin: 50% 120%;
+  transition: transform 0.14s ease;
 }
 .ddz .hand .card .r {
   font-size: 13px;
@@ -1142,7 +1148,7 @@ input.txt::placeholder {
   margin-left: 0;
 }
 .ddz .hand .card.sel {
-  transform: translateY(-12px);
+  --lift: -12px;
   box-shadow:
     0 8px 14px rgba(0, 0, 0, 0.45),
     inset 0 0 0 2px var(--gold);
@@ -1342,6 +1348,13 @@ input.txt::placeholder {
 }
 
 /* 斗地主：这一墩每家出的牌贴着自己那侧摊开 */
+.ddz .pz .pcards { animation: pz-in 0.18s ease-out both; }
+@keyframes pz-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.9);
+  }
+}
 .ddz .ddz-table { position: relative; }
 .ddz .pzones { position: absolute; inset: 0; pointer-events: none; }
 .ddz .pz {
@@ -1350,9 +1363,10 @@ input.txt::placeholder {
   flex-direction: column;
   gap: 2px;
 }
-.ddz .pz.l { left: 2px; top: 34%; align-items: flex-start; }
-.ddz .pz.r { right: 2px; top: 34%; align-items: flex-end; }
-.ddz .pz.top { left: 50%; transform: translateX(-50%); top: 22%; align-items: center; }
+.ddz .pz.l { left: 2px; top: 34%; align-items: flex-start; max-width: 30%; }
+.ddz .pz.r { right: 2px; top: 34%; align-items: flex-end; max-width: 30%; }
+/* 对家的牌跟着他的座位条走，别飘到桌子中央去 */
+.ddz .mid > .pz.top { position: static; transform: none; align-items: center; margin: 6px 0 2px; }
 .ddz .pz.me { left: 50%; transform: translateX(-50%); bottom: 2px; align-items: center; }
 .ddz .pz .plabel { font-size: 10px; color: var(--muted); }
 .ddz .pz .pcards { display: flex; }

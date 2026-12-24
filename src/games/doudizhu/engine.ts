@@ -585,7 +585,10 @@ function apply(st: DzState, seat: number, cards: number[]): number {
   st.hand[seat] = st.hand[seat].filter((c) => !cards.includes(c));
   if (pat.k === 'bomb' || pat.k === 'rocket') st.bombs++;
   st.last = { seat, cards: cards.slice(), pat };
-  st.trick.push({ seat, cards: cards.slice() });
+  // 同一墩里同一家可能出过不止一手（被别人压过后又压回去），桌面上只留他最新那手
+  const at = st.trick.findIndex((x) => x.seat === seat);
+  if (at >= 0) st.trick[at] = { seat, cards: cards.slice() };
+  else st.trick.push({ seat, cards: cards.slice() });
   st.passes = 0;
   if (seat === st.landlord) st.played++;
   else st.farmerPlayed++;
