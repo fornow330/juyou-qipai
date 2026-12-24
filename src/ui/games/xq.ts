@@ -26,6 +26,35 @@ function gridSvg() {
   return `<svg class="xqgrid" viewBox="0 0 9 10" preserveAspectRatio="none" aria-hidden="true">${L.join('')}</svg>`;
 }
 
+/** 上一步走出来的一步棋：起点到终点画一支箭头，别人一走完就能看清他动了哪个子 */
+function arrowSvg(last: any) {
+  if (!last || typeof last.from !== 'number' || typeof last.to !== 'number' || last.from < 0) return '';
+  const px = (i: number) => (i % 9) + 0.5;
+  const py = (i: number) => ((i / 9) | 0) + 0.5;
+  const x1 = px(last.from),
+    y1 = py(last.from),
+    x2 = px(last.to),
+    y2 = py(last.to);
+  const dx = x2 - x1,
+    dy = y2 - y1;
+  const len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len,
+    uy = dy / len;
+  // 两端各让出 0.3 格，箭头尖落在终点棋子上，杆不压住起点
+  const ax = x1 + ux * 0.3,
+    ay = y1 + uy * 0.3;
+  const bx = x2 - ux * 0.34,
+    by = y2 - uy * 0.34;
+  const hx = bx - ux * 0.2,
+    hy = by - uy * 0.2;
+  const nx = -uy,
+    ny = ux;
+  return `<svg class="xqarrow" viewBox="0 0 9 10" preserveAspectRatio="none" aria-hidden="true">
+    <line x1="${ax}" y1="${ay}" x2="${hx + ux * 0.06}" y2="${hy + uy * 0.06}" />
+    <polygon points="${bx},${by} ${hx + nx * 0.16},${hy + ny * 0.16} ${hx - nx * 0.16},${hy - ny * 0.16}" />
+  </svg>`;
+}
+
 export function renderXq(el: HTMLElement, c: Ctx) {
   const v = c.view;
   const ask = c.ask;
@@ -104,7 +133,7 @@ export function renderXq(el: HTMLElement, c: Ctx) {
       })}
     </div>
     <div class="center fit">
-      <div class="xq">${gridSvg()}${cells.join('')}<div class="riverband">楚 河　　汉 界</div></div>
+      <div class="xq">${gridSvg()}${arrowSvg(v.last)}${cells.join('')}<div class="riverband">楚 河　　汉 界</div></div>
     </div>
     <div class="mine">
       <div class="tip">${v.phase === 'over' ? (v.winner === 2 ? `和棋：${v.reason}` : `${v.winner === c.mySeat ? '你赢了' : '你输了'}（${v.reason}）`) : myTurn ? `你执${sideTxt(c.mySeat)}，该你走${v.check ? '（被将军！）' : ''}` : `等 ${esc(c.table.seats[ask?.seat ?? -1]?.name || '')} 走棋…`}</div>

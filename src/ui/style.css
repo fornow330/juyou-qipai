@@ -450,6 +450,24 @@ input.txt::placeholder {
 .xq .xqgrid line:nth-child(-n + 10) {
   stroke-width: 1;
 }
+/* 上一步箭头：和棋盘同一套坐标（格心 = 整数 + 0.5） */
+.xq .xqarrow {
+  position: absolute;
+  left: 2%;
+  top: 2%;
+  width: 96%;
+  height: 96%;
+  pointer-events: none;
+  z-index: 2;
+}
+.xq .xqarrow line {
+  stroke: rgba(198, 40, 40, 0.7);
+  stroke-width: 0.07;
+  stroke-linecap: round;
+}
+.xq .xqarrow polygon {
+  fill: rgba(198, 40, 40, 0.8);
+}
 .xq .c.edge-r::after {
   content: none;
 }
@@ -499,6 +517,7 @@ input.txt::placeholder {
 
 /* 军棋 */
 .jq {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   grid-template-rows: repeat(12, 1fr);
@@ -513,7 +532,33 @@ input.txt::placeholder {
   margin: 0 auto;
   touch-action: manipulation;
 }
+/* 盘面装饰线：铁路、行营圈、大本营框。垫在棋子下面，格子底色尽量透，线才看得见 */
+.jq .jqgrid {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+.jq .jqgrid line.r {
+  stroke: rgba(232, 197, 106, 0.62);
+  stroke-width: 0.085;
+  stroke-linecap: round;
+}
+.jq .jqgrid circle.cp {
+  fill: rgba(232, 197, 106, 0.07);
+  stroke: rgba(232, 197, 106, 0.68);
+  stroke-width: 0.05;
+}
+.jq .jqgrid rect.hqt {
+  fill: rgba(198, 40, 40, 0.1);
+  stroke: rgba(255, 130, 130, 0.8);
+  stroke-width: 0.065;
+  stroke-dasharray: 0.14 0.1;
+}
 .jq .c {
+  z-index: 1;
   border-radius: 5px;
   background: rgba(255, 255, 255, 0.05);
   display: grid;
@@ -523,20 +568,22 @@ input.txt::placeholder {
   font-weight: 700;
 }
 .jq .c.rail {
-  background: rgba(255, 255, 255, 0.11);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+  /* 铁路的观感交给 SVG 的双线，格子自己只要一点点亮度 */
+  background: rgba(255, 255, 255, 0.045);
 }
 .jq .c.camp {
-  background: rgba(232, 197, 106, 0.16);
+  background: transparent;
   border-radius: 50%;
 }
 .jq .c.hq {
-  background: rgba(198, 40, 40, 0.18);
-  box-shadow: inset 0 0 0 1px rgba(255, 120, 120, 0.4);
+  background: transparent;
+  box-shadow: inset 0 0 0 2px rgba(255, 130, 130, 0.7);
+  border-radius: 5px;
 }
 .jq .p {
-  width: 94%;
-  height: 92%;
+  /* 留出一点格边，铁路线、大本营框、行营圈才能从棋子边上透出来 */
+  width: 86%;
+  height: 84%;
   border-radius: 4px;
   display: grid;
   place-items: center;
@@ -1530,8 +1577,16 @@ input.txt::placeholder {
   border-color: rgba(120, 80, 30, 0.25);
 }
 .xq .c.from {
-  box-shadow: inset 0 0 0 2px rgba(180, 132, 60, 0.55);
-  border-radius: 4px;
+  /* 起子处只留一个淡底，不再画方框——方框看着像个空位 */
+  background: radial-gradient(circle at 50% 50%, rgba(180, 132, 60, 0.12), transparent 72%);
+}
+.xq .c.from::after {
+  content: '';
+  position: absolute;
+  inset: 13%;
+  border: 1.5px dashed rgba(178, 60, 40, 0.55);
+  border-radius: 50%;
+  pointer-events: none;
 }
 .xq .c.to {
   box-shadow: inset 0 0 0 2px var(--gold, #e8b84b);

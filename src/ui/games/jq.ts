@@ -5,6 +5,9 @@ import {
   cell,
   cx,
   cy,
+  ALL_CAMPS,
+  HQ,
+  HQ2,
   gx,
   hqOf,
   isCamp,
@@ -28,6 +31,24 @@ let lastQid = -1;
  *  （只比 qid 不行：新一局的 qid 又从 1 数起，会和上一局的 1 撞上，
  *   结果「再来一局」沿用了上一局摆好的阵，对手一局就看熟了你的雷位。） */
 let lastSession: any = null;
+
+/** 军棋正规盘面：铁路双线贯通、行营圈、大本营方框。
+ *  线画在格心（棋子站的位置），和真实陆战棋盘一致。 */
+function boardSvg() {
+  const L: string[] = [];
+  const rail = (x1: number, y1: number, x2: number, y2: number) =>
+    L.push(`<line class="r" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" />`);
+  for (const y of [1, 5, 6, 10]) rail(0.5, y + 0.5, 4.5, y + 0.5); // 横向铁路
+  rail(0.5, 0.5, 0.5, 11.5); // 左边线全列
+  rail(4.5, 0.5, 4.5, 11.5); // 右边线全列
+  rail(2.5, 1.5, 2.5, 10.5); // 中间列 1..10 行
+  const D: string[] = [];
+  for (const cc of ALL_CAMPS)
+    D.push(`<circle class="cp" cx="${cx(cc) + 0.5}" cy="${cy(cc) + 0.5}" r="0.36" />`);
+  for (const cc of [...HQ, ...HQ2])
+    D.push(`<rect class="hqt" x="${cx(cc) + 0.1}" y="${cy(cc) + 0.1}" width="0.78" height="0.78" rx="0.1" />`);
+  return `<svg class="jqgrid" viewBox="0 0 5 12" preserveAspectRatio="none" aria-hidden="true">${L.join('')}${D.join('')}</svg>`;
+}
 
 export function renderJq(el: HTMLElement, c: Ctx) {
   const v = c.view;
@@ -119,7 +140,7 @@ export function renderJq(el: HTMLElement, c: Ctx) {
         away: !!c.table.seats[1 - c.mySeat]?.away,
       })}
     </div>
-    <div class="center fit"><div class="jq">${cells.join('')}</div></div>
+    <div class="center fit"><div class="jq">${boardSvg()}${cells.join('')}</div></div>
     <div class="mine">
       <div class="tip">${tipText(c, v, ask, setup)}</div>
       ${setup ? '<div class="actions"><button class="btn ghost" data-shuffle>换一种布阵</button><button class="btn" data-ok>确认布阵</button></div>' : ''}
