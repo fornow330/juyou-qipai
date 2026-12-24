@@ -401,6 +401,11 @@ input.txt::placeholder {
 
 /* 象棋 */
 .xq {
+  /* 木纹棋盘：几层斜向渐变叠出纹路，不用图片 */
+  background-image:
+    repeating-linear-gradient(92deg, rgba(120, 76, 28, 0.07) 0 2px, rgba(255, 255, 255, 0) 2px 7px),
+    repeating-linear-gradient(88deg, rgba(90, 56, 18, 0.05) 0 1px, rgba(255, 255, 255, 0) 1px 11px),
+    linear-gradient(160deg, #f0dcac, #e4c893 55%, #dcbd86);
   display: grid;
   grid-template-columns: repeat(9, 1fr);
   grid-template-rows: repeat(10, 1fr);
@@ -424,13 +429,29 @@ input.txt::placeholder {
   content: '';
   position: absolute;
   inset: 0;
-  border: 1px solid rgba(120, 80, 30, 0.35);
+  /* 格子只当点击热区，线交给底下的 SVG 画，河界才不会多一道横线 */
+  border: 0;
+}
+/* 棋盘底纹：线画在牌面上，padding 内缩到与交点对齐 */
+.xq .xqgrid {
+  position: absolute;
+  /* 与 .xq 的 padding:2% 对齐，线才落在棋子中心 */
+  left: 2%;
+  top: 2%;
+  width: 96%;
+  height: 96%;
+  pointer-events: none;
+}
+.xq .xqgrid line {
+  stroke: rgba(108, 70, 26, 0.55);
+  stroke-width: 1.2;
+  vector-effect: non-scaling-stroke;
+}
+.xq .xqgrid line:nth-child(-n + 10) {
+  stroke-width: 1;
 }
 .xq .c.edge-r::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-right: 2px solid rgba(120, 80, 30, 0.5);
+  content: none;
 }
 .xq .p {
   width: 86%;
@@ -484,6 +505,9 @@ input.txt::placeholder {
   gap: 2px;
   aspect-ratio: 5 / 12;
   height: 100%;
+  /* 高度定下来后宽度由 5:12 反推，格子才是正方；不加 align-self 会被拉宽成扁格 */
+  width: auto;
+  align-self: center;
   width: auto;
   max-width: 100%;
   margin: 0 auto;
@@ -1499,4 +1523,34 @@ input.txt::placeholder {
   color: var(--muted);
   opacity: 0.75;
   text-align: center;
+}
+
+/* 象棋：起点留个空心圈、终点一道金边，看得出刚走的那一步 */
+.xq .c.from::before {
+  border-color: rgba(120, 80, 30, 0.25);
+}
+.xq .c.from {
+  box-shadow: inset 0 0 0 2px rgba(180, 132, 60, 0.55);
+  border-radius: 4px;
+}
+.xq .c.to {
+  box-shadow: inset 0 0 0 2px var(--gold, #e8b84b);
+  border-radius: 4px;
+  background: radial-gradient(circle at 50% 50%, rgba(232, 184, 75, 0.28), transparent 70%);
+}
+/* 被将军的王：红圈一闪一闪 */
+.xq .c.king-risk .p {
+  box-shadow:
+    0 2px 4px rgba(0, 0, 0, 0.3),
+    inset 0 0 0 1.5px #b08c4f,
+    0 0 0 3px rgba(214, 54, 54, 0.75);
+  animation: king-alert 0.9s ease-in-out infinite;
+}
+@keyframes king-alert {
+  50% {
+    box-shadow:
+      0 2px 4px rgba(0, 0, 0, 0.3),
+      inset 0 0 0 1.5px #b08c4f,
+      0 0 0 7px rgba(214, 54, 54, 0.15);
+  }
 }

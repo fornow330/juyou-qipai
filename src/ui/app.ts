@@ -224,7 +224,7 @@ export class App {
     const focused = document.activeElement && (document.activeElement as HTMLElement).id;
 
     this.root.innerHTML = `
-      ${this.screen === 'game' ? '' : `<div class="top"><span class="brand">聚友棋牌</span><span class="spacer"></span><span class="pill">${this.busy ? '连接中…' : '好友局'}</span></div>`}
+      ${this.screen === 'game' ? '' : `<div class="top"><span class="brand">小羽棋牌</span><span class="spacer"></span><span class="pill">${this.busy ? '连接中…' : '好友局'}</span></div>`}
       <main>${body}</main>
       ${this.toastMsg ? `<div class="toast">${esc(this.toastMsg)}</div>` : ''}`;
 

@@ -516,10 +516,20 @@ export function create(_cfg: GameCfg): { state: XqState; flow: Flow } {
   return { state: st, flow: run() };
 }
 
+/** 被将军那一方的将/帅在哪儿（找不到就给 -1） */
+function kingAt(board: number[], side: number): number {
+  const k = 1 + side * 8;
+  for (let i = 0; i < 90; i++) if (board[i] === k) return i;
+  return -1;
+}
+
 export function view(st: XqState, seat: number) {
   return {
     game: 'xiangqi',
     board: st.board,
+    // 将军时把王的格子也告诉界面，好让那一格红闪
+    checkSeat: st.check ? st.turn : -1,
+    checkKing: st.check ? kingAt(st.board, st.turn) : -1,
     turn: st.turn,
     seat,
     last: st.last,

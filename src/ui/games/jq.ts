@@ -124,7 +124,7 @@ export function renderJq(el: HTMLElement, c: Ctx) {
       <div class="tip">${tipText(c, v, ask, setup)}</div>
       ${setup ? '<div class="actions"><button class="btn ghost" data-shuffle>换一种布阵</button><button class="btn" data-ok>确认布阵</button></div>' : ''}
       ${v.log && v.log.length ? `<div class="logline">${esc(v.log[v.log.length - 1])}</div>` : ''}
-      ${v.phase === 'over' && c.table.mode !== 'guest' ? '<div class="actions"><button class="btn" data-again>再来一局</button></div>' : ''}
+      ${v.phase === 'over' ? '<div class="actions"><span class="sub">点上方「再来一局」重开</span></div>' : ''}
     </div>
   </div>`;
 
@@ -134,7 +134,17 @@ export function renderJq(el: HTMLElement, c: Ctx) {
     const rows = `<div class="res"><span>${nm(c.mySeat)}</span><span>剩 ${v.alive ? v.alive[c.mySeat] : '-'} 子</span></div>
       <div class="res"><span>${nm(1 - c.mySeat)}</span><span>剩 ${v.alive ? v.alive[1 - c.mySeat] : '-'} 子</span></div>`;
     const t = v.winner === 2 ? '和棋' : v.winner === c.mySeat ? '你赢了' : '你输了';
-    showOver('junqi', t, tipText(c, v, ask, setup), c, rows);
+    // 副标题只说原因，否则「你输了」会和标题重复一遍
+    const win = v.winner === c.mySeat;
+    const sub =
+      v.winner === 2
+        ? esc(v.reason)
+        : v.reason === '夺得军旗'
+          ? (win ? '你夺得了对方的军旗' : '你的军旗被夺走了')
+          : v.reason === '对方无子可动'
+            ? (win ? '对方没有能走的子' : '你没有能走的子了')
+            : esc(v.reason);
+    showOver('junqi', t, sub, c, rows);
   } else clearOver('junqi');
   el.querySelectorAll('[data-cell]').forEach((n) => {
     const i = Number((n as HTMLElement).dataset.cell);

@@ -268,7 +268,8 @@ function applyMove(st: JqState, from: number, to: number): string {
   if (!d) {
     p.c = to;
     // 只报坐标：暗棋走动不能把棋子种类写进公开的日志里
-    text = `第${cy(from) + 1}行${cx(from) + 1}列 → 第${cy(to) + 1}行${cx(to) + 1}列`;
+    // 「第5列第8行」比「第8行5列」好读，也和棋盘上横看列、竖看行的习惯一致
+    text = `第${cx(from) + 1}列第${cy(from) + 1}行 → 第${cx(to) + 1}列第${cy(to) + 1}行`;
   } else {
     const r = battle(p, d);
     // 交过手的棋子双方都亮明

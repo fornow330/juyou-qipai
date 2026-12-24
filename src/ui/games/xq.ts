@@ -9,6 +9,23 @@ let lastQid = -1;
 /** 上一帧渲染的是哪一局：重开一局 Session 会换新对象，借此清掉已选中的棋子 */
 let lastSession: any = null;
 
+/** 象棋棋盘底纹：横 10 线、竖 9 线（河界处中间断开）、两座九宫的斜线。
+ *  坐标用 0..9 / 0..10 并整体偏移半格，让线正好落在格心，棋子才坐在交叉点上。 */
+function gridSvg() {
+  const off = 0.5;
+  const L: string[] = [];
+  for (let y = 0; y < 10; y++) L.push(`<line x1="${off}" y1="${y + off}" x2="${8 + off}" y2="${y + off}" />`);
+  for (let x = 0; x < 9; x++) {
+    const X = x + off;
+    if (x === 0 || x === 8) L.push(`<line x1="${X}" y1="${off}" x2="${X}" y2="${9 + off}" />`);
+    else L.push(`<line x1="${X}" y1="${off}" x2="${X}" y2="${4 + off}" />`, `<line x1="${X}" y1="${5 + off}" x2="${X}" y2="${9 + off}" />`);
+  }
+  // 上下两座九宫的斜线
+  L.push(`<line x1="3.5" y1="0.5" x2="5.5" y2="2.5" />`, `<line x1="5.5" y1="0.5" x2="3.5" y2="2.5" />`);
+  L.push(`<line x1="3.5" y1="7.5" x2="5.5" y2="9.5" />`, `<line x1="5.5" y1="7.5" x2="3.5" y2="9.5" />`);
+  return `<svg class="xqgrid" viewBox="0 0 9 10" preserveAspectRatio="none" aria-hidden="true">${L.join('')}</svg>`;
+}
+
 export function renderXq(el: HTMLElement, c: Ctx) {
   const v = c.view;
   const ask = c.ask;
@@ -38,6 +55,11 @@ export function renderXq(el: HTMLElement, c: Ctx) {
       const isT = targets.includes(i);
       const cls = ['c'];
       if (isLast) cls.push('last');
+      // 走子轨迹：起点和终点分开标记，一眼看出刚才从哪走到哪
+      if (v.last && v.last.from === i) cls.push('from');
+      if (v.last && v.last.to === i) cls.push('to');
+      // 将军：把被将军那方的王圈红闪起来
+      if (v.checkKing === i) cls.push('king-risk');
       if (p) {
         if (isT) cls.push('tgt');
         const col = colorOf(p);
@@ -82,12 +104,12 @@ export function renderXq(el: HTMLElement, c: Ctx) {
       })}
     </div>
     <div class="center fit">
-      <div class="xq">${cells.join('')}<div class="riverband">楚 河　　汉 界</div></div>
+      <div class="xq">${gridSvg()}${cells.join('')}<div class="riverband">楚 河　　汉 界</div></div>
     </div>
     <div class="mine">
       <div class="tip">${v.phase === 'over' ? (v.winner === 2 ? `和棋：${v.reason}` : `${v.winner === c.mySeat ? '你赢了' : '你输了'}（${v.reason}）`) : myTurn ? `你执${sideTxt(c.mySeat)}，该你走${v.check ? '（被将军！）' : ''}` : `等 ${esc(c.table.seats[ask?.seat ?? -1]?.name || '')} 走棋…`}</div>
       <div class="actions">
-        ${v.phase === 'over' && c.table.mode !== 'guest' ? '<button class="btn" data-again>再来一局</button>' : ''}
+        ${v.phase === 'over' ? '<span class="sub">点上方「再来一局」重开</span>' : ''}
       </div>
     </div>
   </div>`;

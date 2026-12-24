@@ -54,7 +54,7 @@ describe('军棋', () => {
       const moves = logs.filter((l) => l.startsWith('第'));
       expect(moves.length).toBeGreaterThan(0);
       for (const line of moves) {
-        expect(line).toMatch(/^第[0-9]+行[0-9]+列 → 第[0-9]+行[0-9]+列$/);
+        expect(line).toMatch(/^第[0-9]+列第[0-9]+行 → 第[0-9]+列第[0-9]+行$/);
         for (const nm of names) expect(line.includes(nm)).toBe(false);
       }
     }
