@@ -15,6 +15,7 @@ import {
 } from '../../games/junqi/engine';
 import { rng } from '../../core/rng';
 import { clearOver, showOver } from './overbox';
+import { pseat } from './seat';
 
 let layout: { c: number; t: number }[] | null = null;
 let layFor = -1;
@@ -90,10 +91,14 @@ export function renderJq(el: HTMLElement, c: Ctx) {
   const legalFrom = new Set((v.moves || []).map((m: any) => m.from));
   el.innerHTML = `<div class="tablewrap">
     <div class="opps">
-      <div class="opp ${v.turn === 1 - c.mySeat ? 'turn' : ''}">
-        <div class="nm">${esc(c.table.seats[1 - c.mySeat]?.name || '电脑')}</div>
-        <div class="meta">${v.phase === 'setup' ? '布阵中' : `剩 ${v.alive ? v.alive[1 - c.mySeat] : 25} 子`}${c.table.seats[1 - c.mySeat]?.away ? ' · 断线' : ''}</div>
-      </div>
+      ${pseat({
+        seat: 1 - c.mySeat,
+        name: c.table.seats[1 - c.mySeat]?.name || '电脑',
+        tag: '敌',
+        meta: v.phase === 'setup' ? '布阵中' : `剩 ${v.alive ? v.alive[1 - c.mySeat] : 25} 子`,
+        turn: v.turn === 1 - c.mySeat,
+        away: !!c.table.seats[1 - c.mySeat]?.away,
+      })}
     </div>
     <div class="center fit"><div class="jq">${cells.join('')}</div></div>
     <div class="mine">

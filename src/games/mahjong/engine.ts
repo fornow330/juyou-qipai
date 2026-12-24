@@ -33,6 +33,8 @@ export interface MjState {
   hands: number[][];
   melds: Meld[][];
   discards: number[][];
+  /** 每家最近一次动作的气泡（换三张/定缺/碰杠胡过），打牌就清掉 */
+  acts: (string | null)[];
   missing: number[];
   dealer: number;
   turn: number;
@@ -289,6 +291,7 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
     hands: [[], [], [], []],
     melds: [[], [], [], []],
     discards: [[], [], [], []],
+    acts: [null, null, null, null],
     missing: [-1, -1, -1, -1],
     dealer: 0,
     turn: 0,
@@ -333,6 +336,7 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
     const swapPick: number[][] = [[], [], [], []];
     for (let s = 0; s < 4; s++) {
       const ans: any = yield ask({ t: 'swap', seat: s });
+      st.acts[s] = '已换三张';
       // 逐张核对：同一张牌只能换出手里真有的那几张
       const pool = st.hands[s].slice();
       const pick: number[] = [];
@@ -369,8 +373,10 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
     for (let s = 0; s < 4; s++) {
       const ans: any = yield ask({ t: 'que', seat: s });
       let q = typeof ans === 'number' ? ans : -1;
+      st.acts[s] = '定缺';
       if (q < 0 || q > 2) q = aiQue(st, s);
       st.missing[s] = q;
+      st.acts[s] = '已定缺';
     }
     st.phase = 'play';
     yield say({ ev: 'queued', missing: st.missing.slice() });
@@ -438,6 +444,7 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
             if (s === cur) continue;
             if (canHu(st.hands[s], st.melds[s], st.missing[s], t)) {
               const a: any = yield ask({ t: 'claim', seat: s, d: { tile: t, from: cur, rob: true, canHu: true, canPeng: false, canGang: false } });
+              st.acts[s] = a && a.a === 'hu' ? '抢杠胡' : '过';
               if (a && a.a === 'hu') {
                 win(s, cur, false, true, t);
                 robbed = true;
@@ -480,6 +487,7 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
       st.hands[cur].splice(di, 1);
       st.discards[cur].push(tile);
       st.lastDiscard = { seat: cur, tile };
+      st.acts[cur] = null;
       st.gangFlag = false;
       log(`${cur}号 打出 ${tileName(tile)}`);
       yield say({ ev: 'discard', seat: cur, tile });
@@ -500,7 +508,9 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
         const answers: { seat: number; a: string }[] = [];
         for (const c of cands) {
           const a: any = yield ask({ t: 'claim', seat: c.seat, d: { tile, from: cur, canHu: c.canHu, canPeng: c.canPeng, canGang: c.canGang } });
-          answers.push({ seat: c.seat, a: a && a.a ? a.a : 'pass' });
+          const av = a && a.a ? a.a : 'pass';
+          st.acts[c.seat] = av === 'peng' ? '碰' : av === 'gang' ? '杠' : av === 'hu' ? '胡' : '过';
+          answers.push({ seat: c.seat, a: av });
         }
         // 只认上面真算出来的候选：乱点「碰/杠」会让 splice(indexOf(-1)) 删掉手里最后一张牌
         const hus = answers.filter((x) => x.a === 'hu' && cands.find((c) => c.seat === x.seat)!.canHu);
@@ -610,6 +620,7 @@ export function view(st: MjState, seat: number) {
       i === seat ? ms : ms.map((m) => (m.t === 'angang' ? { ...m, tile: -1 } : m)),
     ),
     discards: st.discards,
+    acts: st.acts,
     missing: st.missing,
     turn: st.turn,
     dealer: st.dealer,

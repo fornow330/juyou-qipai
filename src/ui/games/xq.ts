@@ -1,5 +1,6 @@
 import type { Ctx } from '../app';
 import { clearOver, showOver } from './overbox';
+import { pseat } from './seat';
 import { PIECE_TXT, colorOf, idx, legalMoves, typeOf } from '../../games/xiangqi/engine';
 
 let xsel = -1;
@@ -56,7 +57,14 @@ export function renderXq(el: HTMLElement, c: Ctx) {
 
   el.innerHTML = `<div class="tablewrap">
     <div class="opps">
-      <div class="opp ${v.turn === opp ? 'turn' : ''}"><div class="nm">${esc(oppName)}</div><div class="meta">${sideTxt(opp)}${c.table.seats[opp]?.away ? ' · 断线' : ''}</div></div>
+      ${pseat({
+        seat: opp,
+        name: oppName,
+        tag: sideTxt(opp).slice(0, 1),
+        meta: sideTxt(opp),
+        turn: v.turn === opp,
+        away: !!c.table.seats[opp]?.away,
+      })}
     </div>
     <div class="center fit">
       <div class="xq">${cells.join('')}<div class="riverband">楚 河　　汉 界</div></div>

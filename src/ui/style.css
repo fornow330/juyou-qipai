@@ -1212,3 +1212,131 @@ input.txt::placeholder {
 .ddzover .res .win {
   color: var(--gold);
 }
+
+/* ================= 共用座位条：麻将 / 象棋 / 军棋 ================= */
+.pslot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.pseat {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: rgba(0, 0, 0, 0.26);
+  border-radius: 12px;
+  padding: 5px 10px 5px 6px;
+  max-width: 132px;
+}
+.pseat .ava {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  background: linear-gradient(180deg, #3a4a63, #22303f);
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.12);
+}
+.pseat.turn .ava {
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 255, 255, 0.12),
+    0 0 0 2px var(--gold);
+}
+.pseat .ptag {
+  position: absolute;
+  top: -6px;
+  left: -3px;
+  background: #d4a017;
+  color: #2a1c00;
+  font-size: 9px;
+  font-weight: 800;
+  border-radius: 6px;
+  padding: 0 4px;
+  white-space: nowrap;
+}
+.pseat .who {
+  min-width: 0;
+}
+.pseat .nm {
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 82px;
+}
+.pseat .nm .away {
+  color: #ff9a9a;
+  font-style: normal;
+  font-size: 9px;
+  margin-left: 2px;
+}
+.pseat .nm .badge {
+  font-style: normal;
+  font-size: 9px;
+  color: var(--gold);
+  margin-left: 3px;
+}
+.pseat .cnt {
+  font-size: 10px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.pseat .bub {
+  position: absolute;
+  right: -8px;
+  top: -10px;
+  background: #fffdf5;
+  color: #33302a;
+  font-size: 11px;
+  font-weight: 800;
+  border-radius: 10px;
+  padding: 1px 7px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  white-space: nowrap;
+}
+.pseat .bub::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  bottom: -4px;
+  border: 4px solid transparent;
+  border-top-color: #fffdf5;
+}
+/* 麻将：对家三块横向铺开，副露的标签跟着座位走 */
+.mj-opps .pslot .mset {
+  max-width: 132px;
+}
+/* 麻将：三个对家要并排站一行（4 人局），挤不下就把座位条收窄 */
+.mj-opps {
+  flex-wrap: nowrap;
+  justify-content: center;
+  gap: 6px;
+}
+.mj-opps .pseat {
+  max-width: 118px;
+  padding: 4px 8px 4px 5px;
+  gap: 5px;
+}
+.mj-opps .pseat .ava {
+  width: 30px;
+  height: 30px;
+  font-size: 16px;
+}
+.mj-opps .pseat .nm {
+  max-width: 62px;
+  font-size: 11px;
+}
+.mj-opps .pseat .cnt {
+  font-size: 9px;
+}
+.mj-opps .pslot .mset {
+  max-width: 118px;
+  gap: 2px;
+}

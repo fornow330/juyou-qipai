@@ -1,5 +1,6 @@
 import type { Ctx } from '../app';
 import { SUITS, suitOf, tileName } from '../../games/mahjong/engine';
+import { pseat } from './seat';
 
 let sel: number[] = [];
 let lastQid = -1;
@@ -50,11 +51,16 @@ export function renderMj(el: HTMLElement, c: Ctx) {
           return `<span class="mchip">${kind}${tileName(m.tile)}</span>`;
         })
         .join('');
-      return `<div class="opp ${v.turn === s ? 'turn' : ''}">
-        <div class="nm">${esc(st?.name || `座位${s}`)}</div>
-        <div class="meta">剩 ${cnt} 张${huN ? ` · 胡 ${huN} 次` : ''}${v.missing[s] >= 0 ? ` · 缺${SUITS[v.missing[s]]}` : ''}</div>
-        ${shown ? `<div class="mset">${shown}</div>` : ''}
-      </div>`;
+      const meta = `剩 ${cnt} 张${v.missing[s] >= 0 ? ` · 缺${SUITS[v.missing[s]]}` : ''}`;
+      return `<div class="pslot">${pseat({
+        seat: s,
+        name: st?.name || `座位${s}`,
+        meta,
+        bubble: v.acts ? v.acts[s] : null,
+        turn: v.turn === s,
+        away: !!st?.away,
+        badge: huN ? `胡${huN}` : '',
+      })}${shown ? `<div class="mset">${shown}</div>` : ''}</div>`;
     })
     .join('');
 
@@ -147,7 +153,7 @@ export function renderMj(el: HTMLElement, c: Ctx) {
           : `等 ${esc(c.table.seats[ask.seat]?.name || '')}…`;
 
   el.innerHTML = `<div class="tablewrap">
-    <div class="opps">${opps}</div>
+    <div class="opps mj-opps">${opps}</div>
     <div class="mj">
       <div class="river">${rivers}</div>
       <div class="melds">${myMelds}</div>
