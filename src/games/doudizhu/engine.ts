@@ -314,8 +314,11 @@ export interface DzState {
   played: number; // 地主出牌次数（判春天）
   farmerPlayed: number;
   finalMult: number; // 结算倍数（含底分、炸弹、春天）
-  /** 每个座位最近一次动作的气泡文字（「3分」「不叫」「不出」），出过牌就清空 */
+  spring: boolean; // 本局是否春天/反春天
+  /** 每个座位最近一次动作的气泡文字（「3分」「不叫」「不出」「要不起」），出过牌就清空 */
   acts: (string | null)[];
+  /** 本轮（这一墩）每家出的牌，界面按座位摆开；一轮全过后清空 */
+  trick: { seat: number; cards: number[] }[];
   log: string[];
 }
 
@@ -410,7 +413,9 @@ export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
     played: 0,
     farmerPlayed: 0,
     finalMult: 1,
+    spring: false,
     acts: [],
+    trick: [],
     log: [],
   };
 
@@ -433,7 +438,9 @@ export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
       st.played = 0;
       st.farmerPlayed = 0;
       st.finalMult = 1;
+      st.spring = false;
       st.acts = new Array(seats).fill(null) as (string | null)[];
+      st.trick = [];
       st.phase = 'bid';
       st.log = [];
       yield say({ ev: 'deal', bottom: st.bottom.length });
@@ -471,6 +478,7 @@ export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
       st.mult = high;
       // 叫分气泡到此为止，地主定了就换成出牌阶段的提示
       st.acts = new Array(seats).fill(null) as (string | null)[];
+      st.trick = [];
       st.hand[highSeat] = [...st.hand[highSeat], ...st.bottom].sort(sortCard(st));
       st.phase = 'play';
       st.turn = highSeat;
@@ -511,13 +519,13 @@ export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
               }
             }
           } else {
+            st.acts[s] = passAct(st, s);
             applyPass(st, s);
-            st.acts[s] = '不出';
             yield say({ ev: 'pass', seat: s });
           }
         } else if (!cards.length) {
+          st.acts[s] = passAct(st, s);
           applyPass(st, s);
-          st.acts[s] = '不出';
           yield say({ ev: 'pass', seat: s });
         } else {
           const left = apply(st, s, cards);
@@ -535,9 +543,11 @@ export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
       const li = st.landlord;
       const lwin = st.winner === li;
       let mult = st.mult * Math.pow(2, st.bombs);
+      const spring = (lwin && st.farmerPlayed === 0) || (!lwin && st.played <= 1);
       if (lwin && st.farmerPlayed === 0) mult *= 2; // 春天
       if (!lwin && st.played <= 1) mult *= 2; // 反春天
       st.finalMult = mult;
+      st.spring = spring;
       const unit = seats - 1;
       st.result = [];
       for (let s = 0; s < seats; s++) {
@@ -559,6 +569,13 @@ export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
   return { state: st, flow: run() };
 }
 
+/** 过牌时给个准确的气泡：真压不过写「要不起」，自己选择不要写「不出」 */
+function passAct(st: DzState, seat: number): string {
+  const last = st.last;
+  if (!last || last.seat === seat) return '不出';
+  return genMoves(st.hand[seat], st.rank).some((m) => beats(last.pat, m.pat)) ? '不出' : '要不起';
+}
+
 function sortCard(st: DzState) {
   return (a: number, b: number) => st.rank[a] - st.rank[b] || st.suit[a] - st.suit[b];
 }
@@ -568,6 +585,7 @@ function apply(st: DzState, seat: number, cards: number[]): number {
   st.hand[seat] = st.hand[seat].filter((c) => !cards.includes(c));
   if (pat.k === 'bomb' || pat.k === 'rocket') st.bombs++;
   st.last = { seat, cards: cards.slice(), pat };
+  st.trick.push({ seat, cards: cards.slice() });
   st.passes = 0;
   if (seat === st.landlord) st.played++;
   else st.farmerPlayed++;
@@ -578,9 +596,10 @@ function apply(st: DzState, seat: number, cards: number[]): number {
 function applyPass(st: DzState, seat: number) {
   st.passes++;
   if (st.passes >= st.seats - 1) {
-    // 其余都过，轮回最后出牌的人自由出
+    // 其余都过，轮回最后出牌的人自由出；这一墩的牌从桌面上收走
     st.turn = st.last!.seat;
     st.passes = 0;
+    st.trick = [];
   } else {
     st.turn = (seat + 1) % st.seats;
   }
@@ -600,11 +619,13 @@ export function view(st: DzState, seat: number) {
     bottom: st.landlord >= 0 ? st.bottom : null,
     mult: st.mult,
     finalMult: st.finalMult,
+    spring: st.spring,
     bombs: st.bombs,
     bid: st.bid,
     winner: st.winner,
     result: st.result,
     acts: st.acts,
+    trick: st.trick,
     rank: st.rank,
     suit: st.suit,
   };
