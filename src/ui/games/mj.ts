@@ -135,6 +135,12 @@ export function renderMj(el: HTMLElement, c: Ctx) {
   // 13/14 张时牌要窄一点，不然最后一张会被挤到屏幕外
   const tight = idxHand.length > 12 ? ' tight' : '';
 
+  // 结算层要早于底部按钮生成，否则「再来一局」会和结算层里那个重复出现一帧
+  if (v.phase === 'over' && !shownOver) {
+    shownOver = true;
+    overlay(c, v);
+  }
+
   let actions = '';
   if (swapQ) {
     actions = `<button class="btn" data-swap>换这三张${sel.length ? `（${sel.length}/3）` : ''}</button>`;
@@ -167,7 +173,8 @@ export function renderMj(el: HTMLElement, c: Ctx) {
       ${d.canPeng ? '<button class="btn ghost" data-claim="peng">碰</button>' : ''}
       <button class="btn ghost" data-claim="pass">过</button>`;
   } else if (v.phase === 'over' && c.table.mode !== 'guest' && !document.querySelector('[data-mjover]')) {
-    // 结算层开着的时候它自己就有「再来一局」，底下再摆一个会重复
+    // 结算层开着的时候它自己就有「再来一局」，底下再摆一个会重复；
+    // 关掉结算层（shownOver 复位并触发一次重画）之后这个按钮才出现
     // 结算层「看看牌」关掉之后，页面上也要能开下一局
     actions = '<button class="btn" data-again>再来一局</button>';
   }
@@ -307,10 +314,6 @@ export function renderMj(el: HTMLElement, c: Ctx) {
       if (tb) tb.remove();
     }, Math.max(0, huBar.until - Date.now()) + 30);
   }
-  if (v.phase === 'over' && !shownOver) {
-    shownOver = true;
-    overlay(c, v);
-  }
 }
 
 function overlay(c: Ctx, v: any) {
@@ -368,6 +371,8 @@ function overlay(c: Ctx, v: any) {
       if (row) row.classList.toggle('open');
     } else if (t.hasAttribute('data-close') || t === div) {
       div.remove();
+      // shownOver 保持 true：关掉结算层只是收起它，不是要在下一帧重新弹出来
+      c.table.emit();
     }
   };
 }
