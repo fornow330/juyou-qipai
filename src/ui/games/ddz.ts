@@ -14,10 +14,20 @@ let lastSession: any = null;
 /** 玩家点「看牌面」关掉结算层后，本局别再自己弹回来 */
 let shownOver = false;
 /** 上帧的响声状态：靠它比对出「谁刚出牌 / 刚过牌 / 刚叫分 / 刚炸弹 / 刚收局」 */
-let sfxPrev = { qid: -1, trick: '', acts: '', bombs: 0, phase: '', done: false };
+let sfxPrev = { sess: null as any, qid: -1, trick: '', acts: '', bombs: 0, phase: '', done: false };
 
 const rankOf = (v: any, c: number) => v.rank[c];
 const AVATAR = ['🧑', '😺', '🐼', '🦊'];
+
+/** 炸弹 / 王炸全屏特效：欢乐斗地主每炸一次都要炸一下，这里用纯 CSS 做冲击波 */
+function bombFx(text: string, times: number) {
+  document.querySelectorAll('.bombFx').forEach((n) => n.remove());
+  const d = document.createElement('div');
+  d.className = 'bombFx';
+  d.innerHTML = `<div class="bx"><b>${text}</b><span>第 ${times} 炸 · 倍数翻倍</span></div>`;
+  document.body.appendChild(d);
+  window.setTimeout(() => d.remove(), 1500);
+}
 
 function cardHtml(c: number, v: any, extra = '') {
   const r = v.rank[c];
@@ -95,7 +105,7 @@ function seatHtml(c: Ctx, v: any, s: number, me: boolean) {
     <div class="who">
       <div class="nm">${esc(st?.name || '电脑')}${st?.away ? '<i class="away">断线</i>' : ''}</div>
       <div class="cnt">${
-        v.phase === 'bid' ? '叫分中' : v.phase === 'dbl' ? '选加倍' : `${v.dbl && v.dbl[s] ? '加倍 · ' : ''}剩 ${left} 张`
+        v.phase === 'bid' ? '叫分中' : v.phase === 'dbl' ? '选加倍' : `${v.dbl && v.dbl[s] ? '×2 加倍 · ' : ''}剩 ${left} 张`
       }</div>${!me && v.phase === 'play' && left > 0 && left <= 2 ? `<div class="warn">只剩 ${left} 张</div>` : ''}
       ${!me && v.phase !== 'bid' ? backHtml(left) : ''}
     </div>
@@ -126,11 +136,21 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
   {
     const trickKey = (v.trick || []).map((t: any) => `${t.seat}:${t.cards.length}`).join(',');
     const actsKey = (v.acts || []).join('|');
-    const fresh = sfxPrev.qid !== askQid(ask, v);
-    if (fresh) sfxPrev = { qid: askQid(ask, v), trick: '', acts: '', bombs: v.bombs || 0, phase: '', done: false };
+    // 只在「换了一局」（Session 换对象）时重置。以前按 ask.qid 变化重置，
+    // 而每次出牌 ask 都会变，导致 sfxPrev.bombs 一直被拉平到当前值，炸弹那一声和特效永远不触发。
+    const sess = (c.table as any).session;
+    if (sfxPrev.sess !== sess) {
+      sfxPrev = { sess, qid: -1, trick: '', acts: '', bombs: 0, phase: '', done: false };
+    }
+    sfxPrev.qid = askQid(ask, v);
     if (trickKey !== sfxPrev.trick) {
       // 谁刚把牌甩上桌 —— 炸弹要多一声闷响
-      if ((v.bombs || 0) > sfxPrev.bombs) sfxBomb();
+      if ((v.bombs || 0) > sfxPrev.bombs) {
+        sfxBomb();
+        const t0 = (v.trick || []).slice(-1)[0];
+        const p0 = t0 ? detect(t0.cards.map((x: number) => v.rank[x])) : null;
+        bombFx(p0 && p0.k === 'rocket' ? '王 炸' : '炸 弹', v.bombs || 1);
+      }
       else if (trickKey) sfxPlay();
     } else if (actsKey !== sfxPrev.acts) {
       const a: string[] = v.acts || [];

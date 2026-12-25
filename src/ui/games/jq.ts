@@ -26,6 +26,9 @@ let layFor = -1;
 let layQid = -1;
 let pick = -1;
 let sel = -1;
+/** 上一手已经闪过的落点：同一手不因为重渲染反复闪 */
+let hitKey = '';
+let hitSess: any = null;
 let lastQid = -1;
 /** 上一帧渲染的是哪一局。重开一局时 Session 会换新对象，靠它清零本页的临时状态。
  *  （只比 qid 不行：新一局的 qid 又从 1 数起，会和上一局的 1 撞上，
@@ -150,6 +153,27 @@ export function renderJq(el: HTMLElement, c: Ctx) {
   </div>`;
 
   fitBoard(el);
+
+  // 吃子 / 阵亡 / 炸弹同归 / 夺旗：落点红圈荡一下，让交战有反馈
+  {
+    const sess = (c.table as any).session;
+    if (hitSess !== sess) {
+      hitSess = sess;
+      hitKey = '';
+    }
+    const l = v.last;
+    const key = l && typeof l.to === 'number' ? `${l.from}>${l.to}:${l.text || ''}` : '';
+    if (key && key !== hitKey) {
+      hitKey = key;
+      if (/吃|阵亡|同归|军旗/.test(String(l.text || ''))) {
+        const cellEl = el.querySelector(`[data-cell="${l.to}"]`) as HTMLElement | null;
+        if (cellEl) {
+          cellEl.classList.add('hit');
+          window.setTimeout(() => cellEl.classList.remove('hit'), 820);
+        }
+      }
+    }
+  }
   if (v.phase === 'over') {
     const nm = (i: number) => esc(c.table.seats[i]?.name || (i === c.mySeat ? '我' : '电脑'));
     const rows = `<div class="res"><span>${nm(c.mySeat)}</span><span>剩 ${v.alive ? v.alive[c.mySeat] : '-'} 子</span></div>
