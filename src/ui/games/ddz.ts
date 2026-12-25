@@ -105,8 +105,8 @@ function seatHtml(c: Ctx, v: any, s: number, me: boolean) {
     <div class="who">
       <div class="nm">${esc(st?.name || '电脑')}${st?.away ? '<i class="away">断线</i>' : ''}</div>
       <div class="cnt">${
-        v.phase === 'bid' ? '叫分中' : v.phase === 'dbl' ? '选加倍' : `${v.dbl && v.dbl[s] ? '×2 加倍 · ' : ''}剩 ${left} 张`
-      }</div>${!me && v.phase === 'play' && left > 0 && left <= 2 ? `<div class="warn">只剩 ${left} 张</div>` : ''}
+        v.phase === 'bid' ? '叫分中' : v.phase === 'dbl' ? '选加倍' : `${v.dbl && v.dbl[s] ? '×2 · ' : ''}剩 ${left} 张`
+      }</div>${!me && v.phase === 'play' && left > 0 && left <= 2 ? `<div class="warn">剩 ${left} 张</div>` : ''}
       ${!me && v.phase !== 'bid' ? backHtml(left) : ''}
     </div>
     ${bubble}

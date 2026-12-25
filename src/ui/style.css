@@ -1130,7 +1130,9 @@ input.txt::placeholder {
 .ddz .seat .cnt {
   font-size: 10px;
   color: var(--muted);
-  white-space: nowrap;
+  line-height: 1.25;
+  /* 允许折成两行：四人局右列只有一百出头，硬不换行就顶出屏幕 */
+  overflow-wrap: anywhere;
 }
 .ddz .crown {
   position: absolute;
@@ -1165,6 +1167,14 @@ input.txt::placeholder {
   bottom: -4px;
   border: 4px solid transparent;
   border-top-color: #fffdf5;
+}
+/* 右列座位条本身贴着屏幕右边，气泡再往外顶就被裁掉了 */
+.ddz-table .col:last-child .seat .bub {
+  right: 0;
+}
+.ddz-table .col:last-child .seat .bub::after {
+  left: auto;
+  right: 10px;
 }
 /* 对手剩的牌：一叠背牌 */
 .ddz .backs {
@@ -1521,10 +1531,12 @@ input.txt::placeholder {
 
 /* 斗地主：对手要跑完了，红字催一下 */
 .ddz .seat .cnt {
-  white-space: nowrap;
+  /* 这里曾经 nowrap，四人局右列会把「剩 12 张」顶出屏幕，放开折行 */
+  overflow-wrap: anywhere;
 }
 .ddz .seat .warn {
   display: inline-block;
+  white-space: nowrap;
   margin-top: 2px;
   padding: 1px 6px;
   border-radius: 999px;
