@@ -87,4 +87,26 @@ describe('象棋', () => {
     expect(moves.every(([, t]) => t % 9 >= 3 && t % 9 <= 5 && Math.floor(t / 9) >= 7)).toBe(true);
     expect(orderMoves(b, 0).length).toBe(44);
   });
+  it('开局不吃子：搜索不能因为看得浅就去兑子', () => {
+    // 老版本的 3 层搜索会在第一手就「炮二进七」弃炮吃马，加了静止搜索之后
+    // 首着必须是炮/马/兵的常规着法，绝不第一手就吃子。
+    const m = bestMove(START, 0, 3)!;
+    expect(START[m[1]]).toBe(0);
+    expect([idx(1, 7), idx(7, 7)]).toContain(m[0]);
+    // 炮只能平到中路或进退，不能一步飞到对方半场
+    expect(Math.floor(m[1] / 9)).toBeGreaterThanOrEqual(5);
+  });
+  it('不同种子开局不同：AI 不能每盘下同一盘棋', () => {
+    const opens = new Set<string>();
+    for (let s = 1; s <= 4; s++) {
+      const sess = new Session(xiangqi, { seed: 2000 + s * 77, seats: 2, opts: {} });
+      let n = 0;
+      while (sess.ask && n < 3) {
+        sess.answer(xiangqi.ai(sess.state, sess.ask));
+        n++;
+      }
+      opens.add((sess.state as any).notes.slice(0, 3).map((x: any) => x.txt).join(' '));
+    }
+    expect(opens.size).toBeGreaterThan(1);
+  }, 30000);
 });

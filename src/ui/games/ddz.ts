@@ -166,13 +166,19 @@ function seatHtml(c: Ctx, v: any, s: number, me: boolean) {
   const act = v.acts ? v.acts[s] : null;
   const bubble = act ? `<span class="bub">${esc(act)}</span>` : '';
   const left = v.counts[s];
+  const low = !me && v.phase === 'play' && left > 0 && left <= 2;
   return `<div class="seat ${me ? 'me' : ''} ${turn ? 'turn' : ''} ${isL ? 'lord' : ''}">
     <div class="ava">${AVATAR[s % AVATAR.length]}${isL ? '<b class="crown">地主</b>' : ''}</div>
     <div class="who">
       <div class="nm">${esc(st?.name || '电脑')}${st?.away ? '<i class="away">断线</i>' : ''}</div>
       <div class="cnt">${
-        v.phase === 'bid' ? '叫分中' : v.phase === 'dbl' ? '选加倍' : `${v.dbl && v.dbl[s] ? '×2 · ' : ''}剩 ${left} 张`
-      }</div>${!me && v.phase === 'play' && left > 0 && left <= 2 ? `<div class="warn">剩 ${left} 张</div>` : ''}
+        v.phase === 'bid'
+          ? '叫分中'
+          : v.phase === 'dbl'
+            ? '选加倍'
+            : // 只剩一两张时下面那条红色提示已经写了张数，这里再写一遍就是同一个数字两行
+              `${v.dbl && v.dbl[s] ? (low ? '×2' : '×2 · ') : ''}${low ? '' : `剩 ${left} 张`}`
+      }</div>${low ? `<div class="warn">只剩 ${left} 张！</div>` : ''}
       ${!me && v.phase !== 'bid' ? backHtml(left) : ''}
     </div>
     ${bubble}

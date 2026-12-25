@@ -1,6 +1,7 @@
 import type { Ask } from '../../core/flow';
 import type { GameCfg, GameDef } from '../../core/session';
 import { ask, say, type Flow } from '../../core/flow';
+import { rng } from '../../core/rng';
 
 /* 象棋：9×10 棋盘，y=0 是黑方底线，y=9 是红方底线。
  * 棋子编码 0=空，type 1将 2士 3象 4马 5车 6炮 7兵；红=type，黑=type+8。 */
@@ -389,8 +390,29 @@ export function orderMoves(b: number[], col: number): [number, number][] {
   return ms;
 }
 
+/* 静止搜索：只把「吃子」这条链搜干净。
+ * 不这么做的话，3 层搜索会在「我先吃你一匹马」那一步就把子力加进评估，
+ * 看不到对手一步就吃回来 —— 实测 AI 开局第一手就是炮二进七弃炮吃马。 */
+function quiesce(b: number[], col: number, alpha: number, beta: number, d = 0): number {
+  const stand = evaluate(b, col);
+  if (d >= 3 || stand >= beta) return stand;
+  if (stand > alpha) alpha = stand;
+  const caps = orderMoves(b, col).filter(([f, t]) => b[t] !== 0);
+  if (!caps.length) return stand;
+  let best = stand;
+  for (const [f, t] of caps) {
+    const cap = mk(b, f, t);
+    const v = -quiesce(b, 1 - col, -beta, -alpha, d + 1);
+    umk(b, f, t, cap);
+    if (v > best) best = v;
+    if (v > alpha) alpha = v;
+    if (alpha >= beta) break;
+  }
+  return best;
+}
+
 function search(b: number[], col: number, depth: number, alpha: number, beta: number): number {
-  if (depth === 0) return evaluate(b, col);
+  if (depth === 0) return quiesce(b, col, alpha, beta);
   const ms = orderMoves(b, col);
   if (!ms.length) return -99000 - depth;
   let best = -Infinity;
@@ -425,10 +447,41 @@ export function bestMove(b: number[], col: number, depth = 3): [number, number] 
 
 /** 挑一步：先按搜索找最好的，但如果这一步会把局面走回老样子（重复局面判和），
  *  就换成不重复的走法里最好的那一步——AI 原来会在两个格子之间来回晃，几乎每局都和棋。 */
+const hashStr = (s: string) => {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+};
+
 export function pickMove(st: XqState, depth = 3): [number, number] | null {
   const col = st.turn;
   const first = bestMove(st.board, col, depth);
   if (!first) return null;
+  // 开局抖一下：象棋没有发牌，双方又都是同一个确定性 AI，不抖的话每一盘都会走成
+  // 一模一样的 159 步（实测 6 个不同种子，步数和胜法完全相同）。
+  // 只在「分数和最优点差 20 以内」的几个着法里挑，随机源由 seed＋局面＋步数决定，
+  // 联机锁步照样一致。
+  if (st.moveNo < 6) {
+    const r = rng((st.seed ^ hashStr(keyOf(st.board, col)) ^ Math.imul(st.moveNo + 1, 2654435761)) >>> 0);
+    const bb2 = st.board.slice();
+    const d = Math.max(1, depth - 1);
+    const cand: { m: [number, number]; v: number }[] = [];
+    for (const [f, t] of orderMoves(st.board, col).slice(0, 10)) {
+      const cap = mk(bb2, f, t);
+      const v = -search(bb2, 1 - col, d, -Infinity, Infinity);
+      umk(bb2, f, t, cap);
+      cand.push({ m: [f, t], v });
+    }
+    if (cand.length) {
+      const best = Math.max(...cand.map((c) => c.v));
+      // 容差按「几乎同分」取，太宽会把亏子的棋也当成等价着法挑出来
+      const top = cand.filter((c) => c.v >= best - 15);
+      return top[Math.floor(r() * top.length) % top.length].m;
+    }
+  }
   const bb = st.board.slice();
   const repAfter = (f: number, t: number) => {
     const cap = mk(bb, f, t);
@@ -489,11 +542,13 @@ export interface XqState {
   winner: number; // -1 未定，0 红胜，1 黑胜，2 和棋
   reason: string;
   check: boolean;
+  /** 这一局的种子：象棋没有发牌，AI 得靠它抖出不同的开局 */
+  seed: number;
 }
 
 const keyOf = (b: number[], turn: number) => b.join(',') + '|' + turn;
 
-export function create(_cfg: GameCfg): { state: XqState; flow: Flow } {
+export function create(cfg: GameCfg): { state: XqState; flow: Flow } {
   const st: XqState = {
     board: START.slice(),
     turn: 0,
@@ -507,6 +562,7 @@ export function create(_cfg: GameCfg): { state: XqState; flow: Flow } {
     winner: -1,
     reason: '',
     check: false,
+    seed: (cfg?.seed ?? 0) >>> 0,
   };
 
   function* run(): Flow {

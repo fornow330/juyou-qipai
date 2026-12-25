@@ -144,8 +144,23 @@ export function renderMj(el: HTMLElement, c: Ctx) {
   const queNow = v.missing[me] >= 0 ? v.missing[me] : -1;
   // 手牌按牌面排序显示，但选择记的是原始下标，所以三张一样的牌能各选各的
   const idxHand = hand.map((t, i) => [t, i] as [number, number]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  const handHtml = idxHand
-    .map(([t, i]) =>
+  // 刚摸到的那张单独摆到最右、中间留一道缝：不然 14 张一字排开，根本认不出哪张是新摸的。
+  // 注意引擎摸完牌会 sort()，所以 hand 最后一项不一定是刚摸的，得按牌值找排在最后的那张。
+  let dKey = -1;
+  if (drawn >= 0) {
+    for (let k = idxHand.length - 1; k >= 0; k--)
+      if (idxHand[k][0] === drawn) {
+        dKey = idxHand[k][1];
+        break;
+      }
+  }
+  const isDrawnLast = dKey >= 0;
+  const order = isDrawnLast
+    ? idxHand.filter(([, i]) => i !== dKey).concat(idxHand.filter(([, i]) => i === dKey))
+    : idxHand;
+  const handHtml = order
+    .map(([t, i], k) =>
+      (isDrawnLast && k === order.length - 1 && order.length > 1 ? '<span class="gap"></span>' : '') +
       tileHtml(
         t,
         [swapQ && sel.includes(i) ? 'sel' : '', queNow >= 0 && suitOf(t) === queNow ? 'que' : ''].filter(Boolean).join(' '),
