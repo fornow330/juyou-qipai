@@ -1006,7 +1006,7 @@ input.txt::placeholder {
   align-items: center;
   flex-wrap: wrap;
   gap: 2px 0;
-  max-width: 196px;
+  max-width: 224px;
 }
 .ddz .bk {
   width: 20px;
@@ -1023,7 +1023,7 @@ input.txt::placeholder {
 .ddz .botc .card.mini {
   width: 26px;
   height: 36px;
-  margin-left: -8px;
+  margin-left: -11px;
   border-radius: 4px;
 }
 .ddz .botc .card.mini:first-child {
@@ -1085,15 +1085,18 @@ input.txt::placeholder {
 .ddz .felt {
   flex: none;
   width: 100%;
-  min-height: 132px;
+  /* 四人局中间那列只有一百来像素宽，还按 132px 高就会缩成一团黑圆；
+     改成扁椭圆 + 更淡的渐变，窄的时候也像张桌面而不是黑洞 */
+  min-height: clamp(74px, 12vh, 104px);
+  width: min(100%, 240px);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 12px 8px;
-  border-radius: 50% / 42%;
-  background: radial-gradient(ellipse at 50% 45%, rgba(255, 255, 255, 0.13), rgba(0, 0, 0, 0.24) 62%, rgba(0, 0, 0, 0.06) 100%);
+  padding: 8px 8px;
+  border-radius: 45% / 34%;
+  background: radial-gradient(ellipse at 50% 42%, rgba(255, 255, 255, 0.07), rgba(0, 0, 0, 0.09) 70%, rgba(0, 0, 0, 0.02) 100%);
   box-shadow:
-    inset 0 0 30px rgba(0, 0, 0, 0.28),
+    inset 0 0 22px rgba(0, 0, 0, 0.18),
     0 0 0 1px rgba(255, 255, 255, 0.06);
 }
 /* 座位 */
@@ -2139,4 +2142,63 @@ input.txt::placeholder {
   margin-top: 2px;
   flex-wrap: nowrap;
   gap: 1px;
+}
+
+/* 麻将副露：刚碰/杠成的那一组亮一下 */
+.mj .melds .meld {
+  transition: box-shadow 0.25s, transform 0.25s;
+  border-radius: 6px;
+}
+.mj .melds .meld.hi {
+  box-shadow: 0 0 0 2px var(--gold), 0 4px 12px rgba(255, 200, 80, 0.35);
+  transform: translateY(-3px);
+  animation: meldPop 0.32s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+@keyframes meldPop {
+  from { transform: translateY(2px) scale(0.9); opacity: 0.4; }
+  to { transform: translateY(-3px) scale(1); opacity: 1; }
+}
+
+/* 斗地主结算：春天单独一条，别只在小字里带过 */
+.card2 .springbar {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6px;
+  margin: 6px auto 0;
+  padding: 6px 14px;
+  width: fit-content;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #7a1f1a, #b8401f);
+  color: #ffe9b8;
+  font-size: 14px;
+  font-weight: 700;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4), inset 0 0 0 1px rgba(255, 220, 150, 0.4);
+}
+.card2 .springbar b {
+  color: #fff0c0;
+  font-size: 16px;
+}
+.card2 .springbar span {
+  font-size: 11px;
+  font-weight: 400;
+  opacity: 0.85;
+}
+
+/* 结算大字上标「基础」，免得把不含各人加倍的倍数当成最终倍数 */
+.ddzover .obig i {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 600;
+  color: #9fb8ad;
+  margin-right: 4px;
+  vertical-align: 3px;
+}
+
+/* 四人斗地主底牌 8 张，绝对居中的「记牌」会被压在底下；改成顶栏里的普通一格 */
+.ddz .cntbtn {
+  position: static;
+  transform: none;
+  flex: 0 0 auto;
+  margin-top: 3px;
 }

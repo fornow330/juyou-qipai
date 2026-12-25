@@ -137,14 +137,15 @@ const multBreak = (v: any) => {
   const base = v.mult ?? 1;
   const unit = (v.seats ?? 3) - 1;
   const boom = Math.pow(2, v.bombs || 0);
-  return [
+  // 「每家 1 份」是份数不是倍数，塞进乘法链里会写成 3 × 2 = 3，改成末尾的一句话说明
+  const chain = [
     `叫分 ${base}`,
-    unit > 1 ? `单位 ×${unit}` : '',
     boom > 1 ? `炸弹 ×${boom}` : '',
     v.spring ? (lwinSpring(v) ? '春天 ×2' : '反春天 ×2') : '',
   ]
     .filter(Boolean)
-    .join(' × ') + ` = ×${v.finalMult ?? 1}`;
+    .join(' × ');
+  return `${chain} = ×${v.finalMult ?? 1}` + (unit > 1 ? `，地主对各 ${unit} 家算一份` : '');
 };
 
 const lwinSpring = (v: any) => v.result && v.result.some((r: any) => r.seat === v.landlord && r.score > 0);
@@ -329,7 +330,12 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
         <button class="btn" data-play>出牌</button>
         ${free ? '' : `<button class="btn ghost" data-pass>${canBeat ? '不要' : '要不起'}</button>`}`;
     }
-  } else if (v.phase === 'over' && c.table.mode !== 'guest') {
+  } else if (
+    v.phase === 'over' &&
+    c.table.mode !== 'guest' &&
+    !shownOver &&
+    !document.querySelector('[data-ddzover]')
+  ) {
     // 结算层点「看牌面」关掉以后，页面上还得有个地方能开下一局，不然只能退房
     actions = '<button class="btn" data-again>再来一局</button>';
   }
@@ -487,12 +493,14 @@ function overlay(el: HTMLElement, c: Ctx, v: any) {
     })
     .join('');
   const lwin = v.winner === v.landlord;
-  const spring = v.finalMult > (v.mult ?? 1) * Math.pow(2, v.bombs || 0);
+  const spring = !!v.spring;
   const mine = v.result.find((r: any) => r.seat === c.mySeat);
   const canAgain = c.table.mode !== 'guest';
   const div = document.createElement('div');
   div.className = 'overlay';
   div.dataset.ddzover = '1';
+  // 底部按钮先于结算层渲染出来，这里挂载完就把重复的那个撤掉
+  el.querySelector('.actions [data-again]')?.remove();
   div.innerHTML = `<div class="card2 ddzover">
     <div class="verdict ${mine && mine.score > 0 ? 'w' : 'l'}">${
       mine ? (mine.score > 0 ? '你赢了' : '你输了') : '本局结束'
@@ -504,7 +512,14 @@ function overlay(el: HTMLElement, c: Ctx, v: any) {
     ]
       .filter(Boolean)
       .join(' · ')}</div>
-    <div class="obig">×${v.finalMult ?? 1}</div>
+    ${
+      v.spring
+        ? `<div class="springbar">${lwinSpring(v) ? '春天' : '反春天'} <b>×2</b><span>${
+            lwinSpring(v) ? '农民一张牌都没出' : '地主只出了一手'
+          }</span></div>`
+        : ''
+    }
+    <div class="obig"><i>基础</i>×${v.finalMult ?? 1}</div>
     <div class="ofx">${multBreak(v)}${
       v.dbl && v.dbl.some((x: number) => x) ? '<br>' + dblBreak(v, c) : ''
     }</div>

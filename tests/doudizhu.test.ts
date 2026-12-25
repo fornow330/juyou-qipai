@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Session, type GameDef } from '../src/core/session';
-import { doudizhu3, doudizhu4, detect, genMoves, beats } from '../src/games/doudizhu/engine';
+import { doudizhu3, doudizhu4, isSpring, detect, genMoves, beats } from '../src/games/doudizhu/engine';
 
 export function playAll(def: GameDef, cfg: { seed: number; seats: number; opts?: any }, guard = 5000) {
   const s = new Session(def, { seed: cfg.seed, seats: cfg.seats, opts: cfg.opts || {} });
@@ -53,6 +53,13 @@ describe('斗地主', () => {
       }
     }
   }, 60000);
+  it('春天/反春天的判定边界', () => {
+    expect(isSpring(true, 5, 0)).toBe(true); // 地主赢、农民一手没出 = 春天
+    expect(isSpring(true, 5, 1)).toBe(false); // 农民出过一手就不算
+    expect(isSpring(false, 1, 6)).toBe(true); // 农民赢、地主只出一手 = 反春天
+    expect(isSpring(false, 2, 6)).toBe(false);
+    expect(isSpring(false, 0, 6)).toBe(true); // 地主一手没出也算
+  });
   it('结算倍数对得上（春天也算进去）', () => {
     for (const def of [doudizhu3, doudizhu4]) {
       for (let g = 0; g < 12; g++) {

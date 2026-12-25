@@ -149,7 +149,10 @@ export function renderJq(el: HTMLElement, c: Ctx) {
       ${deadHtml(c, v)}
       ${setup ? '<div class="actions"><button class="btn ghost" data-shuffle>换一种布阵</button><button class="btn" data-ok>确认布阵</button></div>' : ''}
       ${v.log && v.log.length ? `<div class="logline">${esc(v.log[v.log.length - 1])}</div>` : ''}
-      ${v.phase === 'over' ? '<div class="actions"><span class="sub">点上方「再来一局」重开</span></div>' : ''}
+      ${
+        // 结算层点「看看棋盘」会被关掉，关掉之后这行就是唯一的开局入口，得是真按钮
+        v.phase === 'over' ? '<div class="actions"><button class="btn" data-again>再来一局</button></div>' : ''
+      }
     </div>
   </div>`;
 

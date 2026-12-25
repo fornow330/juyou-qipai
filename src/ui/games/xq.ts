@@ -146,7 +146,7 @@ export function renderXq(el: HTMLElement, c: Ctx) {
       <div class="tip">${v.phase === 'over' ? (v.winner === 2 ? `和棋：${v.reason}` : `${v.winner === c.mySeat ? '你赢了' : '你输了'}（${v.reason}）`) : myTurn ? `你执${sideTxt(c.mySeat)}，该你走` : `等 ${esc(c.table.seats[ask?.seat ?? -1]?.name || '')} 走棋…`}</div>
       ${notesHtml(v)}
       <div class="actions">
-        ${v.phase === 'over' ? '<span class="sub">点上方「再来一局」重开</span>' : ''}
+        ${v.phase === 'over' ? '<button class="btn" data-again>再来一局</button>' : ''}
       </div>
     </div>
   </div>`;

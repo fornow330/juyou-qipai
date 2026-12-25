@@ -73,6 +73,11 @@ const KIND_TXT: Record<PatKind, string> = {
 };
 export const kindTxt = (k: PatKind) => KIND_TXT[k];
 
+/** 春天：地主赢且农民一张没出；反春天：农民赢且地主只出过一手。
+ *  抽成纯函数是想让它能被单测——对局里真碰上春天概率太低，靠跑局验证碰不到。 */
+export const isSpring = (landlordWin: boolean, landlordPlays: number, farmerPlays: number) =>
+  landlordWin ? farmerPlays === 0 : landlordPlays <= 1;
+
 function isSeq(ks: number[]): boolean {
   if (ks.length < 2) return true;
   if (ks[ks.length - 1] > 14) return false;
@@ -581,7 +586,7 @@ export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
       const li = st.landlord;
       const lwin = st.winner === li;
       let mult = st.mult * Math.pow(2, st.bombs);
-      const spring = (lwin && st.farmerPlayed === 0) || (!lwin && st.played <= 1);
+      const spring = isSpring(lwin, st.played, st.farmerPlayed);
       if (lwin && st.farmerPlayed === 0) mult *= 2; // 春天
       if (!lwin && st.played <= 1) mult *= 2; // 反春天
       st.finalMult = mult;

@@ -11,6 +11,10 @@ let lastSession: any = null;
 /** 刚有人胡牌时在牌桌中间闪一条横幅，几秒后自己消失（不是每帧都重建，靠时间戳控制） */
 let huBar = { key: '', until: 0 };
 let huBarText = '';
+/** 刚碰/杠出来的那一组：亮一下，让玩家看清三张牌被哪组替了 */
+let hiMeld = -1;
+let hiUntil = 0;
+let lastMeldN = 0;
 
 const COLORS = ['#f3e3c2', '#cfe6f5', '#d8f0d0'];
 const DIR_TXT = ['下家', '对家', '上家'];
@@ -30,6 +34,9 @@ export function renderMj(el: HTMLElement, c: Ctx) {
     sel = [];
     shownOver = false;
     huBar = { key: '', until: 0 };
+    hiMeld = -1;
+    hiUntil = 0;
+    lastMeldN = 0;
   }
   if (ask && ask.qid !== lastQid) {
     lastQid = ask.qid;
@@ -111,10 +118,21 @@ export function renderMj(el: HTMLElement, c: Ctx) {
     </div>
     ${riverOf(me, 'mine')}`;
 
-  const myMelds = (v.melds[me] || [])
-    .map((m: any) => {
+  const meldArr: any[] = v.melds[me] || [];
+  // 副露数量比上一帧多，说明刚碰/杠成一组，把它亮出来
+  if (meldArr.length > lastMeldN) {
+    hiMeld = meldArr.length - 1;
+    hiUntil = Date.now() + 2600;
+  }
+  lastMeldN = meldArr.length;
+  const hiOn = Date.now() < hiUntil ? hiMeld : -1;
+  const myMelds = meldArr
+    .map((m: any, i: number) => {
       const n = m.t === 'peng' ? 3 : 4; // 杠都是 4 张（暗杠/直杠/补杠）
-      return `<span class="meld">${Array.from({ length: n }, () => tileHtml(m.tile, 'mini')).join('')}</span>`;
+      const kind = m.t === 'peng' ? '碰' : m.t === 'angang' ? '暗杠' : '杠';
+      return `<span class="meld${i === hiOn ? ' hi' : ''}" title="${kind}">${Array.from({ length: n }, () =>
+        tileHtml(m.tile, 'mini'),
+      ).join('')}</span>`;
     })
     .join('');
 
@@ -304,6 +322,14 @@ export function renderMj(el: HTMLElement, c: Ctx) {
       old.remove();
       shownOver = false;
     }
+  }
+  if (hiOn >= 0 && !(renderMj as any)._hiT) {
+    // 到点自己把高亮摘掉，不必等下一次摸打
+    (renderMj as any)._hiT = 1;
+    setTimeout(() => {
+      (renderMj as any)._hiT = 0;
+      el.querySelectorAll('.melds .meld.hi').forEach((n) => n.classList.remove('hi'));
+    }, Math.max(0, hiUntil - Date.now()) + 30);
   }
   if (showBar && !(renderMj as any)._t) {
     // 到点后主动重画一次，把横幅撤掉（否则得等下一次摸打才消失）
