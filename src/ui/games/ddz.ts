@@ -20,6 +20,50 @@ let sfxPrev = { sess: null as any, qid: -1, trick: '', acts: '', bombs: 0, phase
 
 const rankOf = (v: any, c: number) => v.rank[c];
 
+/** 叫分参考：把王、2、A、炸弹、三张、连牌折算成一个牌力分，再换算成建议叫几分。
+ *  腾讯的叫分提示也是这个思路——不是替玩家决定，而是给一个能对照的数值。 */
+function handPower(hand: number[], rank: number[]): { p: number; rec: number; why: string } {
+  const rs = hand.map((c) => rank[c]);
+  const cnt = new Map<number, number>();
+  for (const r of rs) cnt.set(r, (cnt.get(r) || 0) + 1);
+  let p = 0;
+  const why: string[] = [];
+  let big = 0;
+  let small = 0;
+  let twos = 0;
+  let aces = 0;
+  let bombs = 0;
+  for (const [r, n] of cnt) {
+    if (r === 17) big = n;
+    else if (r === 16) small = n;
+    else if (r === 15) twos += n;
+    else if (r === 14) aces += n;
+    if (n === 4) bombs++;
+  }
+  if (big) { p += 4 * big; why.push('大王'); }
+  if (small) { p += 3 * small; why.push('小王'); }
+  if (twos) { p += 2 * twos; why.push(`${twos}个2`); }
+  if (aces) { p += aces; why.push(`${aces}个A`); }
+  if (bombs) { p += 3 * bombs; why.push(`${bombs}个炸弹`); }
+  // 三张能带牌、能拆成对子，也是这一手的硬度
+  let trios = 0;
+  for (const [, n] of cnt) if (n === 3) trios++;
+  if (trios) { p += trios; why.push(`${trios}组三张`); }
+  // 长连牌（>=5 张顺子）能一次走一大把，单独加一点
+  const uniq = [...new Set(rs.filter((r) => r <= 14))].sort((a, b) => a - b);
+  let run = 1;
+  let bestRun = 1;
+  for (let i = 1; i < uniq.length; i++) {
+    run = uniq[i] === uniq[i - 1] + 1 ? run + 1 : 1;
+    if (run > bestRun) bestRun = run;
+  }
+  if (bestRun >= 5) { p += 2; why.push(`${bestRun}连`); }
+  else if (bestRun === 4) { p += 1; }
+  // 阈值按 3 人局 17 张牌的实测分布定的：12 分以上才够叫 3 分
+  const rec = p >= 12 ? 3 : p >= 8 ? 2 : p >= 5 ? 1 : 0;
+  return { p, rec, why: why.join('·') };
+}
+
 /** 牌型的中文叫法：选好牌就在按钮上方报出来，不用点了才知道合不合法 */
 const PAT_TXT: Record<string, string> = {
   single: '单张',
@@ -250,15 +294,25 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
   }
 
   let actions = '';
+  // 叫分阶段的牌力参考条（只在轮到自己叫分时出现）
+  const pw = myTurn && ask.t === 'bid' ? handPower(hand, v.rank) : null;
+  // 文案在 actions 里可能被改写（别人已叫更高时），所以这里只准备变量，模板里再拼
+  let bidTxt = pw ? (pw.rec ? `建议叫 ${pw.rec} 分` : '建议不叫') : '';
   if (myTurn) {
     if (ask.t === 'bid') {
       const high = ask.d.high || 0;
       const opts = [0, 1, 2, 3].filter((x) => x === 0 || x > high);
+      let rec: number = pw ? pw.rec : -1;
+      // 别人已经叫得比建议分还高，就别再写「建议叫 2 分」了（按钮上根本没有 2 分）
+      if (pw && rec > 0 && rec <= high) {
+        rec = -1;
+        bidTxt = '别人叫得更高，建议放弃';
+      }
       actions = opts
         .map((x) =>
           x === 0
-            ? `<button class="btn round ghost" data-bid="0">不叫</button>`
-            : `<button class="btn round" data-bid="${x}">${x} 分</button>`,
+            ? `<button class="btn round ghost${rec === 0 ? ' rec' : ''}" data-bid="0">不叫</button>`
+            : `<button class="btn round${rec === x ? ' rec' : ''}" data-bid="${x}">${x} 分</button>`,
         )
         .join('');
     } else if (ask.t === 'dbl') {
@@ -332,6 +386,13 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
     <div class="ddz-me">
       ${seatHtml(c, v, c.mySeat, true)}
       ${selPat}
+      ${
+        pw
+          ? `<div class="pwbar"><span class="pnum">牌力 ${pw.p}</span><b>${bidTxt}</b><span class="pwhy">${esc(
+              pw.why || '散牌多',
+            )}</span></div>`
+          : ''
+      }
       <div class="tip">${tip}</div>
       ${mineHtml}
       <div class="actions">${actions}</div>

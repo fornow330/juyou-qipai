@@ -2034,3 +2034,34 @@ input.txt::placeholder {
   font-size: 10px;
   color: #7f7867;
 }
+
+/* 斗地主叫分：牌力参考条 + 推荐按钮描金 */
+.ddz .pwbar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: #d8cfb8;
+}
+.ddz .pwbar .pnum {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.3);
+  color: #ffe9b8;
+  font-weight: 700;
+}
+.ddz .pwbar b {
+  color: #ffd66b;
+}
+.ddz .pwbar .pwhy {
+  color: #9d9482;
+  max-width: 45vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ddz .btn.round.rec {
+  box-shadow: 0 0 0 2px var(--gold), 0 6px 14px rgba(0, 0, 0, 0.35);
+}
