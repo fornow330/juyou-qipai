@@ -1,3 +1,4 @@
+import { esc } from '../esc';
 import type { Ctx } from '../app';
 import { RANK_TXT, SUIT_TXT, beats, detect, genMoves } from '../../games/doudizhu/engine';
 import { sfxBomb, sfxChip, sfxLose, sfxPass, sfxPlay, sfxWin } from '../sfx';
@@ -558,6 +559,3 @@ function feltHtml(c: Ctx, v: any) {
   }</div></div></div>`;
 }
 
-function esc(s: any) {
-  return String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);
-}

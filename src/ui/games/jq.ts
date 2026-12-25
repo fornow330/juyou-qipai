@@ -1,3 +1,4 @@
+import { esc } from '../esc';
 import type { Ctx } from '../app';
 import { sfxBomb, sfxCapture, sfxClack, sfxLose, sfxStep, sfxWin } from '../sfx';
 import {
@@ -149,10 +150,6 @@ export function renderJq(el: HTMLElement, c: Ctx) {
       ${deadHtml(c, v)}
       ${setup ? '<div class="actions"><button class="btn ghost" data-shuffle>换一种布阵</button><button class="btn" data-ok>确认布阵</button></div>' : ''}
       ${v.log && v.log.length ? `<div class="logline">${esc(v.log[v.log.length - 1])}</div>` : ''}
-      ${
-        // 结算层点「看看棋盘」会被关掉，关掉之后这行就是唯一的开局入口，得是真按钮
-        v.phase === 'over' ? '<div class="actions"><button class="btn" data-again>再来一局</button></div>' : ''
-      }
     </div>
   </div>`;
 
@@ -197,6 +194,7 @@ export function renderJq(el: HTMLElement, c: Ctx) {
             ? (win ? '对方没有能走的子' : '你没有能走的子了')
             : esc(v.reason);
     showOver('junqi', t, sub, c, rows);
+    // 底部那颗按钮先于结算层画出来，挂完就把重复的撤掉
   } else clearOver('junqi');
   el.querySelectorAll('[data-cell]').forEach((n) => {
     const i = Number((n as HTMLElement).dataset.cell);
@@ -346,6 +344,3 @@ function deadHtml(c: Ctx, v: any) {
   </div>`;
 }
 
-function esc(s: any) {
-  return String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);
-}

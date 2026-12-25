@@ -545,7 +545,8 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
       cur = nextActive(st, cur);
       claimed = false;
     }
-    // 牌墙摸完，收局；胡过的人按每次胡牌分别算过分
+    // 牌墙摸完，先按四川规矩查花猪、查大叫，再收局；胡过的人按每次胡牌分别算过分
+    endPenalties(st, log);
     st.phase = 'over';
     yield say({ ev: 'over', winner: -1, reason: st.wins.length ? '牌摸完了，结算' : '牌摸完了，流局' });
     return;
@@ -587,6 +588,38 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
   }
 
   return { state: st, flow: run() };
+}
+
+/** 收局前的查花猪 / 查大叫（血流成河的标准收尾）：
+ *  花猪＝手里还捏着缺门的牌，按封顶 16 分赔给其他三家；
+ *  大叫＝缺门打完了却没听牌，赔给每个听牌家他们能胡的最大那份（按点炮算，不含自摸番）。
+ *  两家都听的按各自最大番分别赔，谁都不漏。 */
+export function endPenalties(st: MjState, log: (s: string) => void = () => {}) {
+  const seats = [0, 1, 2, 3];
+  const queLeft = seats.map((s) => st.hands[s].filter((t) => suitOf(t) === st.missing[s]).length);
+  const ting = seats.map((s) => (queLeft[s] ? [] : tingOf(st.hands[s], st.melds[s], st.missing[s])));
+  const move = (from: number, to: number, pts: number, why: string) => {
+    st.scores[from] -= pts;
+    st.scores[to] += pts;
+    st.ledger.push({ seat: from, d: -pts, why });
+    st.ledger.push({ seat: to, d: pts, why: `${from + 1}号${why}` });
+  };
+  for (const s of seats) {
+    if (!queLeft[s]) continue;
+    for (const o of seats) if (o !== s) move(s, o, 16, '花猪');
+    log(`${s + 1} 号花猪（还留着 ${queLeft[s]} 张缺门牌），赔三家各 16 分`);
+  }
+  for (const s of seats) {
+    if (queLeft[s] || ting[s].length) continue;
+    for (const o of seats) {
+      if (o === s || !ting[o].length) continue;
+      const pts = Math.max(
+        ...ting[o].map((t) => pointsOf(fanOf(st.hands[o], st.melds[o], false, false, false, t).fan)),
+      );
+      move(s, o, pts, '未听牌');
+      log(`${s + 1} 号没听牌，赔 ${o + 1} 号 ${pts} 分`);
+    }
+  }
 }
 
 function nextActive(st: MjState, cur: number): number {

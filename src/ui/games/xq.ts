@@ -1,3 +1,4 @@
+import { esc } from '../esc';
 import type { Ctx } from '../app';
 import { sfxCapture, sfxClack, sfxLose, sfxStep, sfxWin } from '../sfx';
 import { clearOver, showOver } from './overbox';
@@ -146,7 +147,7 @@ export function renderXq(el: HTMLElement, c: Ctx) {
       <div class="tip">${v.phase === 'over' ? (v.winner === 2 ? `和棋：${v.reason}` : `${v.winner === c.mySeat ? '你赢了' : '你输了'}（${v.reason}）`) : myTurn ? `你执${sideTxt(c.mySeat)}，该你走` : `等 ${esc(c.table.seats[ask?.seat ?? -1]?.name || '')} 走棋…`}</div>
       ${notesHtml(v)}
       <div class="actions">
-        ${v.phase === 'over' ? '<button class="btn" data-again>再来一局</button>' : ''}
+        
       </div>
     </div>
   </div>`;
@@ -164,6 +165,7 @@ export function renderXq(el: HTMLElement, c: Ctx) {
               ? `${v.winner === c.mySeat ? esc(oppName) : '你'}一直将军不肯变着，长将判负`
               : esc(v.reason);
     showOver('xiangqi', t, sub, c, '');
+    // 底部那颗按钮先于结算层画出来，挂完就把重复的撤掉
   } else clearOver('xiangqi');
   const nh = el.querySelector('[data-notes]') as HTMLElement | null;
   if (nh) nh.onclick = () => nh.parentElement?.classList.toggle('open');
@@ -214,6 +216,3 @@ function notesHtml(v: any) {
   return `<div class="notes"><div class="nhead" data-notes>棋谱 <b>${notes.length}</b> 手 ▾</div><div class="nlist">${rows.join('')}</div></div>`;
 }
 
-function esc(s: any) {
-  return String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);
-}

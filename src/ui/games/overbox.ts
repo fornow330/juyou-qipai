@@ -34,8 +34,11 @@ export function showOver(
       dismissed.delete(key);
       c.table.restart({ seed: (Date.now() % 100000) + 7, seats: c.table.seats.length, opts: {} });
     } else if (t.hasAttribute('data-close')) {
-      div.remove();
+      // 收成右下角一颗小按钮，而不是整个删掉：
+      // 棋盘要看得见，但「再来一局」的入口不能跟着一起消失（以前关掉就只剩退房一条路）
       dismissed.add(key);
+      div.classList.add('mini');
+      div.innerHTML = '<button class="btn sm" data-again>再来一局</button>';
     }
   };
 }

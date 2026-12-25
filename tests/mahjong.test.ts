@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Session } from '../src/core/session';
-import { mahjong, canFormWin, canHu, fanOf, tileName } from '../src/games/mahjong/engine';
+import { mahjong, canFormWin, canHu, fanOf, tileName, endPenalties } from '../src/games/mahjong/engine';
 
 describe('麻将', () => {
   it('胡牌牌型', () => {
@@ -242,5 +242,47 @@ describe('别人的暗杠不给牌面', () => {
     // 明面上的碰/杠照常可见
     st.melds[2].push({ t: 'peng', tile: 3, from: 1 });
     expect(s.view(0).melds[2].some((m: any) => m.t === 'peng' && m.tile === 3)).toBe(true);
+  });
+});
+
+describe('收局查花猪 / 查大叫', () => {
+  const mk = (hands: number[][], missing: number[]) => ({
+    hands,
+    melds: [[], [], [], []],
+    missing,
+    scores: [0, 0, 0, 0],
+    ledger: [] as any[],
+  });
+  it('花猪按封顶赔三家各 16 分', () => {
+    // 0 号缺万，手里却还捏着 1万2万3万
+    const st: any = mk(
+      [
+        [0, 1, 2, 9, 10, 11, 18, 19, 20, 21, 22, 23, 24],
+        [9, 10, 11, 12, 13, 14, 18, 19, 20, 21, 22, 23, 24],
+        [9, 10, 11, 12, 13, 14, 18, 19, 20, 21, 22, 23, 24],
+        [9, 10, 11, 12, 13, 14, 18, 19, 20, 21, 22, 23, 24],
+      ],
+      [0, 0, 0, 0],
+    );
+    endPenalties(st);
+    expect(st.scores[0]).toBe(-48);
+    expect(st.scores.slice(1)).toEqual([16, 16, 16]);
+    expect(st.scores.reduce((a: number, b: number) => a + b, 0)).toBe(0);
+    expect(st.ledger.some((l: any) => String(l.why).includes('花猪'))).toBe(true);
+  });
+  it('没听牌的赔给听牌家，账面仍然对得上', () => {
+    // 0 号打完缺门但没听牌；1 号听牌
+    const st: any = mk(
+      [
+        [9, 10, 11, 12, 13, 14, 15, 16, 18, 19, 21, 22, 24],
+        [9, 9, 9, 10, 10, 10, 11, 11, 11, 12, 12, 12, 13],
+        [9, 10, 11, 12, 13, 14, 15, 16, 18, 19, 21, 22, 24],
+        [9, 10, 11, 12, 13, 14, 15, 16, 18, 19, 21, 22, 24],
+      ],
+      [0, 0, 0, 0],
+    );
+    endPenalties(st);
+    expect(st.scores.reduce((a: number, b: number) => a + b, 0)).toBe(0);
+    expect(st.ledger.some((l: any) => String(l.why).includes('未听牌'))).toBe(true);
   });
 });

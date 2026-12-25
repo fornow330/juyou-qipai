@@ -1,3 +1,4 @@
+import { esc } from '../esc';
 /* 三款棋牌共用的座位条：圆头像 + 昵称 + 一行小字 + 动作气泡 + 轮到的金圈。
    斗地主那张桌子自己有更细的一套（底牌/倍数/背牌），这里给麻将、象棋、军棋用。 */
 
@@ -31,6 +32,3 @@ export function pseat(o: SeatOpts): string {
   </div>`;
 }
 
-function esc(s: any) {
-  return String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);
-}

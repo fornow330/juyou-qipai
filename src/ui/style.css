@@ -2202,3 +2202,28 @@ input.txt::placeholder {
   flex: 0 0 auto;
   margin-top: 3px;
 }
+
+/* 我的动作（已换三张/已定缺/碰/杠）跟在「我」后面，跟三家的头像气泡对上 */
+.mj .priver .who .myact {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.35);
+  color: #ffe9b8;
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+/* 「看看棋盘」之后收成一颗小浮标，棋盘看得清，开局入口也还在 */
+.overlay.mini {
+  background: none;
+  pointer-events: none;
+  /* 靠右下角：中间那行「你赢了（困毙）」不能被按钮压住 */
+  place-items: end end;
+  padding: 0 14px 100px;
+}
+.overlay.mini .btn {
+  pointer-events: auto;
+  box-shadow: var(--shadow);
+}

@@ -1,3 +1,4 @@
+import { esc } from './esc';
 import { Table, allGames, defById, myName, newId, TURN_MS, type Seat } from '../net/table';
 import type { GameDef } from '../core/session';
 import { renderDdz } from './games/ddz';
@@ -601,6 +602,3 @@ function dedupeGames() {
   return allGames();
 }
 
-function esc(s: any) {
-  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
-}
