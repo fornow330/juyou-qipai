@@ -378,7 +378,7 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
       <div class="mid">
         ${midSeat >= 0 ? seatHtml(c, v, midSeat, false) : ''}
         ${midSeat >= 0 ? zone(midSeat, 'top') : ''}
-        <div class="felt"><div class="playzone idle"><div class="plabel">${v.phase === 'bid' ? '叫分抢地主' : '新的一手'}</div></div></div>
+        ${feltHtml(c, v)}
       </div>
       <div class="col">${rightSeat >= 0 ? seatHtml(c, v, rightSeat, false) : ''}</div>
       ${zonesHtml}
@@ -525,6 +525,22 @@ function overlay(el: HTMLElement, c: Ctx, v: any) {
       div.remove();
     }
   };
+}
+
+/** 桌面中央：本轮有牌就摆牌，本轮收走了就把「上一手」淡显出来 */
+function feltHtml(c: Ctx, v: any) {
+  const trick: any[] = v.trick || [];
+  if (!trick.length && v.prev && v.prev.cards && v.prev.cards.length) {
+    const nm = esc(c.table.seats[v.prev.seat]?.name || `座位${v.prev.seat}`);
+    const p = detect(v.prev.cards.map((x: number) => v.rank[x]));
+    return `<div class="felt"><div class="playzone idle prevplay">
+      <div class="plabel">上一手 · ${nm}${p ? ` · ${PAT_TXT[p.k] || ''}` : ''}</div>
+      <div class="pcards">${v.prev.cards.map((x: number) => cardHtml(x, v, 'mini')).join('')}</div>
+    </div></div>`;
+  }
+  return `<div class="felt"><div class="playzone idle"><div class="plabel">${
+    v.phase === 'bid' ? '叫分抢地主' : trick.length ? '' : '新的一手'
+  }</div></div></div>`;
 }
 
 function esc(s: any) {

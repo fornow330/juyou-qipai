@@ -324,11 +324,21 @@ function deadHtml(c: Ctx, v: any) {
   // 军棋规则：交战过的子双方都亮明，所以阵亡列表直接写子名，鼠标停留能看死在哪
   const chip = (d: any) =>
     `<span class="dchip" title="第${(d.c % 5) + 1}列第${Math.floor(d.c / 5) + 1}行">${T_NAME[d.t] || '子'}</span>`;
+  // 还活着、并且已经亮明的子：残局时靠它算双方还剩哪些子，不比数棋盘上的「?」差
+  const open: { o: number; t: number; c: number }[] = [];
+  for (const k of Object.keys(v.cells || {})) {
+    const cell = (v.cells as any)[k];
+    if (cell && !cell.hidden && cell.t > 0) open.push({ o: cell.o, t: cell.t, c: Number(k) });
+  }
+  const myOpen = open.filter((x) => x.o === me);
+  const foeOpen = open.filter((x) => x.o !== me);
   return `<div class="deadbar">
     <button class="dbtn" data-dead>阵亡 ${mine.length} : ${foe.length}</button>
     <div class="dlist">
       <div class="drow"><span class="dwho">我</span>${mine.map((d) => chip(d)).join('') || '<span class="dsub">无</span>'}</div>
       <div class="drow"><span class="dwho">敌</span>${foe.map((d) => chip(d)).join('') || '<span class="dsub">无</span>'}</div>
+      <div class="drow"><span class="dwho">在</span>${myOpen.map((d) => chip(d)).join('') || '<span class="dsub">无</span>'}</div>
+      <div class="drow"><span class="dwho">明</span>${foeOpen.map((d) => chip(d)).join('') || '<span class="dsub">敌方还都在暗处</span>'}</div>
     </div>
   </div>`;
 }

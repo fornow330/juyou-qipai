@@ -1986,6 +1986,7 @@ input.txt::placeholder {
 
 /* 军棋：阵亡列表（点开看双方各死了什么子） */
 .deadbar {
+  position: relative;
   margin: 2px 0 4px;
 }
 .dbtn {
@@ -1999,10 +2000,18 @@ input.txt::placeholder {
 }
 .dlist {
   display: none;
-  margin-top: 5px;
-  padding: 5px 8px;
+  /* 展开时浮在棋盘上方，不参与布局——否则 25 个子会把整页顶出屏幕 */
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 130%;
+  z-index: 8;
+  padding: 6px 8px;
   border-radius: 8px;
-  background: rgba(0, 0, 0, 0.3);
+  background: rgba(12, 30, 22, 0.96);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  max-height: 40vh;
+  overflow-y: auto;
 }
 .dlist.open {
   display: block;
@@ -2117,4 +2126,17 @@ input.txt::placeholder {
 .notes .cur {
   font-weight: 700;
   color: #ffd66b;
+}
+
+/* 斗地主桌面：上一手回来看看 */
+.ddz .prevplay .plabel {
+  color: #cfc6b0;
+  opacity: 0.85;
+}
+.ddz .prevplay .pcards {
+  transform: scale(0.82);
+  opacity: 0.75;
+  margin-top: 2px;
+  flex-wrap: nowrap;
+  gap: 1px;
 }

@@ -324,6 +324,8 @@ export interface DzState {
   log: string[];
   /** 记牌器：每个点数已经打出过几张（含我自己出的），界面拿它算“外面还剩几张” */
   used: number[];
+  /** 上一墩最后那一手：新一轮开始时桌面已收走，但玩家常常忘了刚才是什么牌型 */
+  prev: { seat: number; cards: number[] } | null;
 }
 
 /** 手牌够不够硬：王、2、A 和炸弹都算分 */
@@ -436,6 +438,7 @@ export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
     trick: [],
     log: [],
     used: new Array(18).fill(0),
+    prev: null,
   };
 
   function* run(): Flow {
@@ -448,6 +451,7 @@ export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
       for (let s = 0; s < seats; s++) st.hand.push(all.slice(s * each, (s + 1) * each).sort(sortCard(st)));
       st.bottom = all.slice(seats * each).sort(sortCard(st));
       st.last = null;
+      st.prev = null;
       st.passes = 0;
       st.bid = 0;
       st.mult = 1;
@@ -642,7 +646,9 @@ function apply(st: DzState, seat: number, cards: number[]): number {
 function applyPass(st: DzState, seat: number) {
   st.passes++;
   if (st.passes >= st.seats - 1) {
-    // 其余都过，轮回最后出牌的人自由出；这一墩的牌从桌面上收走
+    // 其余都过，轮回最后出牌的人自由出；这一墩的牌从桌面上收走，
+    // 但留一份给界面做「上一手」回看，不然玩家想不起刚才压的是什么牌型
+    st.prev = { seat: st.last!.seat, cards: st.last!.cards.slice() };
     st.turn = st.last!.seat;
     st.passes = 0;
     st.trick = [];
@@ -676,6 +682,7 @@ export function view(st: DzState, seat: number) {
     rank: st.rank,
     suit: st.suit,
     used: st.used,
+    prev: st.prev,
   };
 }
 
