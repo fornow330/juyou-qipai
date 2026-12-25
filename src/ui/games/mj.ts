@@ -201,9 +201,17 @@ export function renderMj(el: HTMLElement, c: Ctx) {
     <div class="mj">
       ${rivers}
       <div class="melds">${myMelds}</div>
+      ${
+        v.ting && v.ting.length && v.phase === 'play'
+          ? `<div class="tingbar"><span class="tb">听</span>${v.ting
+              .map((t: number) => tileHtml(t, 'mini tin'))
+              .join('')}<span class="tbt">等这几张就能胡</span></div>`
+          : ''
+      }
       <div class="myrow${tight}">${handHtml}</div>
       <div class="tip">${tip}${v.missing[me] >= 0 ? ` · 我缺${SUITS[v.missing[me]]}` : ''}${
-        v.ting && v.ting.length ? ` · <b class="ting">听 ${v.ting.map((t: number) => tileName(t)).join('、')}</b>` : ''
+        // 听的牌已经在手牌上方的角标里列出来了，这里不再重复一遍
+        ''
       }${v.ting && v.ting.length === 0 && v.phase === 'play' && hand.length % 3 === 1 ? ' · 未听' : ''}${v.lastDiscard ? ` · ${esc(c.table.seats[v.lastDiscard.seat]?.name || '')} 打 ${tileName(v.lastDiscard.tile)}` : ''} · 牌墙 ${v.wall}</div>
       <div class="actions">${actions}</div>
     </div>

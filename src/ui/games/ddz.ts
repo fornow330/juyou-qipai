@@ -17,6 +17,24 @@ let shownOver = false;
 let sfxPrev = { sess: null as any, qid: -1, trick: '', acts: '', bombs: 0, phase: '', done: false };
 
 const rankOf = (v: any, c: number) => v.rank[c];
+
+/** 牌型的中文叫法：选好牌就在按钮上方报出来，不用点了才知道合不合法 */
+const PAT_TXT: Record<string, string> = {
+  single: '单张',
+  pair: '对子',
+  trio: '三张',
+  trio1: '三带一',
+  trio2: '三带二',
+  straight: '顺子',
+  pairseq: '连对',
+  plane: '飞机',
+  plane1: '飞机带单',
+  plane2: '飞机带对',
+  four2: '四带二',
+  four2p: '四带两对',
+  bomb: '炸弹',
+  rocket: '王炸',
+};
 const AVATAR = ['🧑', '😺', '🐼', '🦊'];
 
 /** 炸弹 / 王炸全屏特效：欢乐斗地主每炸一次都要炸一下，这里用纯 CSS 做冲击波 */
@@ -217,6 +235,18 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
     })
     .join('');
 
+  // 当前选中的牌是什么牌型（选够牌立刻显示，选错也能马上看出来）
+  let selPat = '';
+  if (sel.length) {
+    const p = detect(sel.map((x: number) => v.rank[x]));
+    const need = last ? detect(last.cards.map((x: number) => v.rank[x])) : null;
+    const isFree = (ask && ask.d && ask.d.free) || (last && last.seat === c.mySeat);
+    const ok = !!p && (isFree || beats(need, p));
+    selPat = `<div class="selpat ${ok ? 'ok' : 'bad'}">${p ? PAT_TXT[p.k] || '牌型' : '不成牌型'}${
+      sel.length ? ` · ${sel.length} 张` : ''
+    }${ok ? '' : ' · 压不过上家'}</div>`;
+  }
+
   let actions = '';
   if (myTurn) {
     if (ask.t === 'bid') {
@@ -284,6 +314,7 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
     </div>
     <div class="ddz-me">
       ${seatHtml(c, v, c.mySeat, true)}
+      ${selPat}
       <div class="tip">${tip}</div>
       ${mineHtml}
       <div class="actions">${actions}</div>

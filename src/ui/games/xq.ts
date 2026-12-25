@@ -136,7 +136,14 @@ export function renderXq(el: HTMLElement, c: Ctx) {
       <div class="xq">${gridSvg()}${arrowSvg(v.last)}${cells.join('')}<div class="riverband">楚 河　　汉 界</div></div>
     </div>
     <div class="mine">
-      <div class="tip">${v.phase === 'over' ? (v.winner === 2 ? `和棋：${v.reason}` : `${v.winner === c.mySeat ? '你赢了' : '你输了'}（${v.reason}）`) : myTurn ? `你执${sideTxt(c.mySeat)}，该你走${v.check ? '（被将军！）' : ''}` : `等 ${esc(c.table.seats[ask?.seat ?? -1]?.name || '')} 走棋…`}</div>
+      ${
+        v.phase !== 'over' && v.checkSeat >= 0
+          ? v.checkSeat === c.mySeat
+            ? '<div class="checkbar me">被将军！必须应将</div>'
+            : `<div class="checkbar">${esc(oppName)} 被将军</div>`
+          : ''
+      }
+      <div class="tip">${v.phase === 'over' ? (v.winner === 2 ? `和棋：${v.reason}` : `${v.winner === c.mySeat ? '你赢了' : '你输了'}（${v.reason}）`) : myTurn ? `你执${sideTxt(c.mySeat)}，该你走` : `等 ${esc(c.table.seats[ask?.seat ?? -1]?.name || '')} 走棋…`}</div>
       <div class="actions">
         ${v.phase === 'over' ? '<span class="sub">点上方「再来一局」重开</span>' : ''}
       </div>
