@@ -39,19 +39,76 @@ let lastSession: any = null;
 /** 军棋正规盘面：铁路双线贯通、行营圈、大本营方框。
  *  线画在格心（棋子站的位置），和真实陆战棋盘一致。 */
 function boardSvg() {
+  const G: string[] = [];
   const L: string[] = [];
+  // 连到行营的线要停在圆圈边：直接穿过去会在圆圈里画出一个「米」字
+  const gl = (x1: number, y1: number, x2: number, y2: number) => {
+    const a = cell(Math.floor(x1), Math.floor(y1));
+    const b2 = cell(Math.floor(x2), Math.floor(y2));
+    let ax = x1,
+      ay = y1,
+      bx = x2,
+      by = y2;
+    const dx = bx - ax,
+      dy = by - ay;
+    const len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len,
+      uy = dy / len;
+    if (isCamp(a)) {
+      ax += ux * 0.29;
+      ay += uy * 0.29;
+    }
+    if (isCamp(b2)) {
+      bx -= ux * 0.29;
+      by -= uy * 0.29;
+    }
+    G.push(`<line x1="${ax.toFixed(3)}" y1="${ay.toFixed(3)}" x2="${bx.toFixed(3)}" y2="${by.toFixed(3)}" />`);
+  };
   const rail = (x1: number, y1: number, x2: number, y2: number) =>
     L.push(`<line class="r" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" />`);
+
+  // 公路：横竖相邻都连着。以前整张盘只画了铁路，斜着走行营看起来像凭空多出来的走法
+  for (let y = 0; y < 12; y++) {
+    for (let x = 0; x < 5; x++) {
+      if (x < 4) gl(x + 0.5, y + 0.5, x + 1.5, y + 0.5);
+      if (y < 11) gl(x + 0.5, y + 0.5, x + 0.5, y + 1.5);
+    }
+  }
+  // 行营是十字路口：四个斜角也通（两个行营斜挨着时只画一条）
+  const seen = new Set<string>();
+  for (const cc of ALL_CAMPS) {
+    const x = cx(cc),
+      y = cy(cc);
+    for (const [dx, dy] of [
+      [1, 1],
+      [1, -1],
+      [-1, 1],
+      [-1, -1],
+    ]) {
+      const nx = x + dx,
+        ny = y + dy;
+      if (nx < 0 || nx > 4 || ny < 0 || ny > 11) continue;
+      const key = [cc, cell(nx, ny)].sort((a, b) => a - b).join('-');
+      if (seen.has(key)) continue;
+      seen.add(key);
+      gl(x + 0.5, y + 0.5, nx + 0.5, ny + 0.5);
+    }
+  }
+
   for (const y of [1, 5, 6, 10]) rail(0.5, y + 0.5, 4.5, y + 0.5); // 横向铁路
   rail(0.5, 0.5, 0.5, 11.5); // 左边线全列
   rail(4.5, 0.5, 4.5, 11.5); // 右边线全列
-  rail(2.5, 1.5, 2.5, 10.5); // 中间列 1..10 行
+  // 中间那道铁路要绕开两个行营：行营不是铁路格，铁路到这里就断
+  rail(2.5, 1.5, 2.5, 2);
+  rail(2.5, 3, 2.5, 9);
+  rail(2.5, 10, 2.5, 10.5);
+
   const D: string[] = [];
   for (const cc of ALL_CAMPS)
-    D.push(`<circle class="cp" cx="${cx(cc) + 0.5}" cy="${cy(cc) + 0.5}" r="0.36" />`);
+    D.push(`<circle class="cp" cx="${cx(cc) + 0.5}" cy="${cy(cc) + 0.5}" r="0.32" />`);
   for (const cc of [...HQ, ...HQ2])
     D.push(`<rect class="hqt" x="${cx(cc) + 0.1}" y="${cy(cc) + 0.1}" width="0.78" height="0.78" rx="0.1" />`);
-  return `<svg class="jqgrid" viewBox="0 0 5 12" preserveAspectRatio="none" aria-hidden="true">${L.join('')}${D.join('')}</svg>`;
+  return `<svg class="jqgrid" viewBox="0 0 5 12" preserveAspectRatio="none" aria-hidden="true"><g class="g">${G.join('')}</g>${L.join('')}${D.join('')}</svg>`;
 }
 
 export function renderJq(el: HTMLElement, c: Ctx) {

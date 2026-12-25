@@ -541,6 +541,10 @@ input.txt::placeholder {
   pointer-events: none;
   z-index: 0;
 }
+.jq .jqgrid line {
+  stroke: rgba(232, 197, 106, 0.17);
+  stroke-width: 0.018;
+}
 .jq .jqgrid line.r {
   stroke: rgba(232, 197, 106, 0.62);
   stroke-width: 0.085;

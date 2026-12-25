@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Session } from '../src/core/session';
-import { junqi, randomSetup, isCamp, isRail, legalMoves, cell, ownCells, hqOf, T, T_NAME } from '../src/games/junqi/engine';
+import { junqi, randomSetup, isCamp, isRail, legalMoves, cell, cx, cy, ownCells, hqOf, T, T_NAME } from '../src/games/junqi/engine';
 import { create } from '../src/games/junqi/engine';
 import { rng } from '../src/core/rng';
 
@@ -94,19 +94,19 @@ describe('军棋', () => {
       const g = setup();
       const st = g.state;
       st.pieces = [
-        { o: 1, t: T.Dilei, c: cell(2, 1), dead: false, rev: false },
+        { o: 1, t: T.Dilei, c: cell(2, 5), dead: false, rev: false },
         { o: 1, t: T.Siling, c: cell(0, 10), dead: false, rev: false },
         { o: 0, t: T.Siling, c: cell(4, 10), dead: false, rev: false },
         { o: 1, t: T.Junqi, c: cell(1, 0), dead: false, rev: false },
         { o: 1, t: T.Lianzhang, c: cell(3, 4), dead: false, rev: false },
       ];
       st.turn = 0;
-      // 找一个能走到 (2,1) 的本方空位放攻击子
+      // 找一个能一步走到地雷（2,5 是上方前线行）的本方空位放攻击子
       let from = -1;
       for (const c of ownCells(0)) {
-        if (c === cell(2, 1) || isCamp(c)) continue;
+        if (c === cell(2, 5) || isCamp(c)) continue;
         st.pieces.push({ o: 0, t: atk, c, dead: false, rev: false });
-        if (legalMoves(st, 0).some((m) => m.from === c && m.to === cell(2, 1))) {
+        if (legalMoves(st, 0).some((m) => m.from === c && m.to === cell(2, 5))) {
           from = c;
           break;
         }
@@ -114,7 +114,7 @@ describe('军棋', () => {
       }
       expect(from).toBeGreaterThanOrEqual(0);
       g.flow.next(); // 问红方走子（此时才按新局算合法步）
-      const step = g.flow.next({ from, to: cell(2, 1) }); // 走子
+      const step = g.flow.next({ from, to: cell(2, 5) }); // 走子
       const mine = st.pieces.find((p: any) => p.t === T.Dilei);
       const attacker = st.pieces.find((p: any) => p.t === atk && p.o === 0);
       return { mine, attacker };
@@ -136,5 +136,61 @@ describe('军棋', () => {
     const mine = st.pieces.find((p: any) => p.o === 0 && p.t === T.Dilei)!;
     const ms = legalMoves(st, 0);
     expect(ms.some((m: any) => m.from === mine.c)).toBe(false);
+  });
+  it('行营不是铁路格：站在行营里只能走一步', () => {
+    const st: any = (create({ seed: 5, seats: 2, opts: {} } as any) as any).state;
+    st.pieces = [
+      { o: 0, t: T.Junzhang, c: cell(2, 9), dead: false, rev: false },
+      { o: 0, t: T.Junqi, c: cell(1, 11), dead: false, rev: false },
+      { o: 1, t: T.Junqi, c: cell(1, 0), dead: false, rev: false },
+    ];
+    st.phase = 'play';
+    const ms = legalMoves(st, 0).filter((m) => m.from === cell(2, 9));
+    // 8 个方向各一步，绝不能再顺着中间那道铁路飞到对面去
+    expect(ms.length).toBeLessThanOrEqual(8);
+    expect(Math.max(...ms.map((m) => Math.abs(cy(m.to) - 9) + Math.abs(cx(m.to) - 2)))).toBeLessThanOrEqual(2);
+  });
+  it('铁路不能穿过行营：中间列被行营截断', () => {
+    const st: any = (create({ seed: 5, seats: 2, opts: {} } as any) as any).state;
+    st.pieces = [
+      { o: 0, t: T.Junzhang, c: cell(2, 1), dead: false, rev: false },
+      { o: 0, t: T.Junqi, c: cell(1, 11), dead: false, rev: false },
+      { o: 1, t: T.Junqi, c: cell(1, 0), dead: false, rev: false },
+    ];
+    st.phase = 'play';
+    const ms = legalMoves(st, 0).filter((m) => m.from === cell(2, 1));
+    expect(ms.some((m) => m.to === cell(2, 4))).toBe(false); // 隔着 (2,2) 行营
+    expect(ms.some((m) => m.to === cell(2, 2))).toBe(true); // 公路下一步进行营可以
+    // 另一个方向上下两个行营都挡着，最远只能到相邻格
+    expect(Math.max(...ms.map((m) => Math.abs(cy(m.to) - 1)))).toBe(1);
+  });
+  it('电脑不去撞已经亮明的雷和炸弹', () => {
+    const mk = (foe: any) => {
+      const st: any = (create({ seed: 5, seats: 2, opts: {} } as any) as any).state;
+      st.pieces = [
+        { o: 0, t: T.Junzhang, c: cell(2, 5), dead: false, rev: false },
+        { o: 0, t: T.Junqi, c: cell(1, 11), dead: false, rev: false },
+        foe,
+        { o: 1, t: T.Junqi, c: cell(1, 0), dead: false, rev: false },
+      ];
+      st.phase = 'play';
+      st.turn = 0;
+      return st;
+    };
+    const mine = { o: 1, t: T.Dilei, c: cell(2, 4), dead: false, rev: true };
+    const bomb = { o: 1, t: T.Zhadan, c: cell(2, 4), dead: false, rev: true };
+    expect(junqi.ai(mk(mine), { t: 'move', seat: 0 } as any).to).not.toBe(cell(2, 4));
+    expect(junqi.ai(mk(bomb), { t: 'move', seat: 0 } as any).to).not.toBe(cell(2, 4));
+    // 工兵例外：明雷是该挖的
+    const gb: any = (create({ seed: 5, seats: 2, opts: {} } as any) as any).state;
+    gb.pieces = [
+      { o: 0, t: T.Gongbing, c: cell(2, 5), dead: false, rev: false },
+      { o: 0, t: T.Junqi, c: cell(1, 11), dead: false, rev: false },
+      { ...mine },
+      { o: 1, t: T.Junqi, c: cell(1, 0), dead: false, rev: false },
+    ];
+    gb.phase = 'play';
+    gb.turn = 0;
+    expect(junqi.ai(gb, { t: 'move', seat: 0 } as any).to).toBe(cell(2, 4));
   });
 });

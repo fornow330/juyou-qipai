@@ -162,14 +162,22 @@ function lineClear(st: JqState, a: number, b: number): boolean {
     ay = cy(a),
     bx = cx(b),
     by = cy(b);
+  // 行营不是铁路格：铁路上既不能穿过行营，也不能停在行营里
+  if (isCamp(b)) return false;
   if (ax === bx) {
     const step = Math.sign(by - ay);
-    for (let y = ay + step; y !== by; y += step) if (at(st, cell(ax, y))) return false;
+    for (let y = ay + step; y !== by; y += step) {
+      const c = cell(ax, y);
+      if (isCamp(c) || at(st, c)) return false;
+    }
     return true;
   }
   if (ay === by) {
     const step = Math.sign(bx - ax);
-    for (let x = ax + step; x !== bx; x += step) if (at(st, cell(x, ay))) return false;
+    for (let x = ax + step; x !== bx; x += step) {
+      const c = cell(x, ay);
+      if (isCamp(c) || at(st, c)) return false;
+    }
     return true;
   }
   return false;
@@ -199,8 +207,9 @@ function dests(st: JqState, p: Piece): number[] {
   };
   // 公路一步
   for (const n of roadNeighbors(from)) if (can(n)) set.add(n);
-  // 铁路
-  if (isRail(from)) {
+  // 铁路。行营不是铁路格：站在行营里的棋子只能按公路走一步，
+  // 否则把子塞进中间那个行营，下一手就能顺着中间那道铁路飞进对方阵地。
+  if (isRail(from) && !isCamp(from)) {
     if (p.t === T.Gongbing) {
       // 工兵可以拐弯
       const seen = new Set([from]);
@@ -217,7 +226,7 @@ function dests(st: JqState, p: Piece): number[] {
             ny = cy(cur) + dy;
           if (nx < 0 || nx >= W || ny < 0 || ny >= H) continue;
           const n = cell(nx, ny);
-          if (!isRail(n) || seen.has(n) || !railStraight(cur, n)) continue;
+          if (!isRail(n) || isCamp(n) || seen.has(n) || !railStraight(cur, n)) continue;
           seen.add(n);
           const occ = at(st, n);
           if (!occ) q.push(n);
@@ -396,18 +405,33 @@ function aiMove(st: JqState, seat: number): { from: number; to: number } {
     let v = 0;
     if (d) {
       // 打未知的敌人：小棋试探，大棋少冒险（没亮明的子不能按真实种类算，不然就是偷看）
+      // 对方已经亮明的子要按真规则算账：以前一律走 rank 比较，地雷和炸弹的 rank 是 99，
+      // 结果电脑认定「我比他大」，冲着明雷、明炸弹一头撞上去送死。
       if (d.rev && d.t === T.Junqi) v += 1000;
+      else if (d.rev && d.t === T.Dilei) v += p.t === T.Gongbing ? 40 : -80;
+      else if (d.rev && d.t === T.Zhadan) v += p.t === T.Zhadan ? 0 : -80;
+      else if (p.t === T.Zhadan) v += 25; // 自己的炸弹本来就是拿去换子的
       else if (d.rev) v += rank(p.t) < rank(d.t) ? 30 : -20;
       else v += p.t >= 7 ? 12 : 4;
     } else {
       const dir = seat === 0 ? -1 : 1;
-      v += (cy(m.to) - cy(m.from)) * dir * 0.6; // 往前压
+      // 往前压。越到后期越要压得狠：两边都守着半场互相绕的话，
+      // 160 步都打不出一场战斗，只能判和（实测八局里三局这么收场）。
+      const push = 0.6 + Math.min(2.4, st.quiet * 0.022);
+      v += (cy(m.to) - cy(m.from)) * dir * push;
       if (isCamp(m.to)) v += 3;
+      // 过了河就加分：军棋本来就是冲对方大本营的棋
+      if ((seat === 0 && cy(m.to) <= 5) || (seat === 1 && cy(m.to) >= 6)) v += 3 + Math.min(4, st.quiet * 0.03);
+      // 朝对方大本营压：AI 推不出军旗摆在哪一个，但玩家都知道就在那两个大本营里。
+      // 不加这条，电脑只会在河两边来回溜达，一局能磨到五百步还不打一仗。
+      const foeHq = hqOf(1 - seat);
+      const dHq = (c: number) => Math.min(...foeHq.map((h) => Math.abs(cx(h) - cx(c)) + Math.abs(cy(h) - cy(c))));
+      v += (dHq(m.from) - dHq(m.to)) * (0.8 + Math.min(2, st.quiet * 0.02));
       // 守家：别把大本营附近的人都调空，不然对方一路压到底就夺旗
       const dFrom = Math.abs(cy(m.from) - home0);
       const dTo = Math.abs(cy(m.to) - home0);
       // 只留三四个子看家，剩下的照常往前压，不然两边都不肯出门，整局拖成和棋
-      if (dFrom <= 3 && dTo > 3 && guards <= 3) v -= 9;
+      if (dFrom <= 3 && dTo > 3 && guards <= 3) v -= st.quiet > 70 ? 3 : 9;
       if (dFrom > 3 && dTo <= 3) v += 4;
     }
     return { m, v };
