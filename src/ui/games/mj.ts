@@ -8,6 +8,9 @@ let lastQid = -1;
 let shownOver = false;
 /** 上一帧渲染的是哪一局：重开一局 Session 会换新对象，借此清掉已选牌等临时状态 */
 let lastSession: any = null;
+/** 刚有人胡牌时在牌桌中间闪一条横幅，几秒后自己消失（不是每帧都重建，靠时间戳控制） */
+let huBar = { key: '', until: 0 };
+let huBarText = '';
 
 const COLORS = ['#f3e3c2', '#cfe6f5', '#d8f0d0'];
 const DIR_TXT = ['下家', '对家', '上家'];
@@ -26,6 +29,7 @@ export function renderMj(el: HTMLElement, c: Ctx) {
     lastSession = sess;
     sel = [];
     shownOver = false;
+    huBar = { key: '', until: 0 };
   }
   if (ask && ask.qid !== lastQid) {
     lastQid = ask.qid;
@@ -79,12 +83,25 @@ export function renderMj(el: HTMLElement, c: Ctx) {
       <div class="tiles">${tiles || '<span class="none">还没打牌</span>'}</div>
     </div>`;
   };
+  // 胡牌横幅：跟上一帧比多了第几次胡，就报这一条
+  const winsAll: any[] = v.wins || [];
+  const huKey = `${winsAll.length}`;
+  if (winsAll.length && huBar.key !== huKey) {
+    const w = winsAll[winsAll.length - 1];
+    const who = c.table.seats[w.seat]?.name || `座位${w.seat}`;
+    const nm = (w.names || []).filter((x: string) => x !== '自摸');
+    huBar = { key: huKey, until: Date.now() + 3000 };
+    huBarText = `${w.from < 0 ? `${who} 自摸` : `${who} 胡牌`}｜${nm.join('·') || '平胡'}｜${w.points} 分`;
+  }
+  const showBar = Date.now() < huBar.until && huBarText && v.phase !== 'over';
+
   const riverTop = [1, 2, 3].map((k) => riverOf((me + k) % 4, 'opp')).join('');
   // 三家牌河在上排，我的牌河摆在手牌正上方（自己面前），中间留牌墙
   const rivers = `<div class="river">
       <div class="rtop">${riverTop}</div>
     </div>
     <div class="mj-mid">
+      ${showBar ? `<div class="hubar">${esc(huBarText)}</div>` : ''}
       <div class="mnews">${(v.log || [])
         .slice(-4)
         .reverse()
@@ -149,7 +166,8 @@ export function renderMj(el: HTMLElement, c: Ctx) {
       ${d.canGang ? '<button class="btn ghost" data-claim="gang">杠</button>' : ''}
       ${d.canPeng ? '<button class="btn ghost" data-claim="peng">碰</button>' : ''}
       <button class="btn ghost" data-claim="pass">过</button>`;
-  } else if (v.phase === 'over' && c.table.mode !== 'guest') {
+  } else if (v.phase === 'over' && c.table.mode !== 'guest' && !document.querySelector('[data-mjover]')) {
+    // 结算层开着的时候它自己就有「再来一局」，底下再摆一个会重复
     // 结算层「看看牌」关掉之后，页面上也要能开下一局
     actions = '<button class="btn" data-again>再来一局</button>';
   }
@@ -280,6 +298,15 @@ export function renderMj(el: HTMLElement, c: Ctx) {
       shownOver = false;
     }
   }
+  if (showBar && !(renderMj as any)._t) {
+    // 到点后主动重画一次，把横幅撤掉（否则得等下一次摸打才消失）
+    (renderMj as any)._t = 1;
+    setTimeout(() => {
+      (renderMj as any)._t = 0;
+      const tb = document.querySelector('.mj .hubar');
+      if (tb) tb.remove();
+    }, Math.max(0, huBar.until - Date.now()) + 30);
+  }
   if (v.phase === 'over' && !shownOver) {
     shownOver = true;
     overlay(c, v);
@@ -296,11 +323,20 @@ function overlay(c: Ctx, v: any) {
     })
     .join('');
   const wins = v.wins
-    .map((w: any) => {
+    .map((w: any, i: number) => {
       const win = esc(c.table.seats[w.seat]?.name || `座位${w.seat}`);
       const from = esc(c.table.seats[w.from]?.name || '');
-      const names = w.names.filter((x: string) => x !== '自摸').join('·');
-      return `<div class="chatline">${w.from < 0 ? `${win} 自摸` : `${from} 点炮 → ${win}`}${names ? ` · ${names}` : ''} · ${w.points}分</div>`;
+      const names = (w.names || []).filter((x: string) => x !== '自摸').join('·');
+      const items: { name: string; add: number }[] = w.items || [];
+      const detail = items.length
+        ? items.map((it) => `<div class="fl"><span>${esc(it.name)}</span><span>+${it.add}</span></div>`).join('') +
+          `<div class="fl sum"><span>合计</span><span>${w.fan} 番</span></div>` +
+          `<div class="fnote">2^(${w.fan}-1) = ${w.points} 分${w.points >= 32 ? '（封顶 32）' : ''}</div>`
+        : '';
+      return `<div class="winrow" data-fi="${i}">
+        <div class="winhd">${w.from < 0 ? `${win} 自摸` : `${from} 点炮 → ${win}`}${names ? ` · ${names}` : ''}<b>${w.points} 分</b><span class="arr">▾</span></div>
+        ${detail ? `<div class="fanlist">${detail}</div>` : ''}
+      </div>`;
     })
     .join('');
   // 杠分不在上面每条胡牌里，单独列出来，账才对得上
@@ -327,6 +363,9 @@ function overlay(c: Ctx, v: any) {
       div.remove();
       shownOver = false;
       c.table.restart({ seed: (Date.now() % 100000) + 13, seats: 4, opts: {} });
+    } else if (t.closest('.winhd')) {
+      const row = t.closest('.winrow') as HTMLElement;
+      if (row) row.classList.toggle('open');
     } else if (t.hasAttribute('data-close') || t === div) {
       div.remove();
     }

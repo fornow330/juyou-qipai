@@ -26,6 +26,8 @@ export interface WinInfo {
   points: number;
   names: string[];
   tiles: number[];
+  /** 番型明细：每一项加了几番，加起来正好等于 fan（含底番 1），结算层据此展开 */
+  items: { name: string; add: number }[];
 }
 
 export interface MjState {
@@ -140,12 +142,19 @@ export function fanOf(
   gangFlower: boolean,
   rob: boolean,
   extra?: number,
-): { fan: number; names: string[] } {
+): { fan: number; names: string[]; items: { name: string; add: number }[] } {
   // 点炮/抢杠胡的那张牌不在手里，但算番必须带上它：
   // 以前漏了这张，七对、金钩钓、根 全都会少算，分就跟着算错
   const winHand = extra === undefined ? hand : [...hand, extra].sort((a, b) => a - b);
   const names: string[] = [];
+  // 底番 1 也算进明细里，这样面板上逐项相加能跟总分对上，不会让人怀疑算错
+  const items: { name: string; add: number }[] = [{ name: '起胡底番', add: 1 }];
   let fan = 1;
+  const add = (n: string, v: number) => {
+    fan += v;
+    names.push(n);
+    items.push({ name: n, add: v });
+  };
   const all = [
     ...winHand,
     ...melds.flatMap((m) => (m.t === 'peng' ? [m.tile, m.tile, m.tile] : [m.tile, m.tile, m.tile, m.tile])),
@@ -154,46 +163,25 @@ export function fanOf(
   const seven = isSevenPairs(winHand, melds.length);
   const dragon = seven && c.some((x) => x === 4);
   if (dragon) {
-    fan += 8;
-    names.push('龙七对');
+    add('龙七对', 8);
   } else if (seven) {
-    fan += 4;
-    names.push('七对');
+    add('七对', 4);
   } else if (isAllTriplets(winHand)) {
     // 对对胡：手上没有顺子
-    fan += 2;
-    names.push('对对胡');
+    add('对对胡', 2);
   } else {
     names.push('平胡');
   }
   const suitsInPlay = new Set(all.map(suitOf));
-  if (suitsInPlay.size === 1) {
-    fan += 4;
-    names.push('清一色');
-  }
-  if (winHand.length <= 2 && melds.length === 4) {
-    fan += 4;
-    names.push('金钩钓');
-  }
+  if (suitsInPlay.size === 1) add('清一色', 4);
+  if (winHand.length <= 2 && melds.length === 4) add('金钩钓', 4);
   let roots = 0;
   for (const x of c) if (x === 4) roots++;
-  if (roots) {
-    fan += roots;
-    names.push(`根×${roots}`);
-  }
-  if (selfDraw) {
-    fan += 1;
-    names.push('自摸');
-  }
-  if (gangFlower) {
-    fan += 1;
-    names.push('杠上花');
-  }
-  if (rob) {
-    fan += 1;
-    names.push('抢杠胡');
-  }
-  return { fan, names };
+  if (roots) add(`根×${roots}`, roots);
+  if (selfDraw) add('自摸', 1);
+  if (gangFlower) add('杠上花', 1);
+  if (rob) add('抢杠胡', 1);
+  return { fan, names, items };
 }
 
 function isAllTriplets(hand: number[]): boolean {
@@ -576,10 +564,10 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
   function win(seat: number, from: number, gangFlower: boolean, rob = false, extra?: number) {
     const hand = st.hands[seat];
     const melds = st.melds[seat];
-    const { fan, names } = fanOf(hand, melds, from < 0, gangFlower, rob, extra);
+    const { fan, names, items } = fanOf(hand, melds, from < 0, gangFlower, rob, extra);
     const points = pointsOf(fan);
     const tiles = extra === undefined ? hand.slice() : [...hand, extra].sort((a, b) => a - b);
-    const info: WinInfo = { seat, from, fan, points, names, tiles };
+    const info: WinInfo = { seat, from, fan, points, names, tiles, items };
     st.wins.push(info);
     if (from < 0) {
       st.ledger.push({ seat, d: points * 3, why: `自摸 ${names.join('·')}` });
