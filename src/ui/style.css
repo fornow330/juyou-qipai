@@ -974,6 +974,7 @@ input.txt::placeholder {
 
 /* ================= 斗地主：欢乐斗地主那张桌子 ================= */
 .ddz {
+  position: relative;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -1921,4 +1922,115 @@ input.txt::placeholder {
   color: #9b9686;
   font-size: 11px;
   padding-top: 4px;
+}
+
+/* 斗地主记牌器：右上角小按钮 + 展开的点数盘 */
+.ddz .cntbtn {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: 10px;
+  padding: 5px 10px;
+  border: 1px solid rgba(255, 226, 150, 0.45);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.28);
+  color: #f0e6cf;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+.ddz .cntbtn.on {
+  background: var(--gold);
+  color: #3a2a08;
+  border-color: var(--gold);
+  font-weight: 700;
+}
+.ddz .counter {
+  position: relative;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: repeat(15, minmax(0, 1fr));
+  gap: 3px;
+  margin: 2px 8px 6px;
+  padding: 6px 6px 4px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.32);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.ddz .counter .ccell {
+  min-width: 0;
+  text-align: center;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  padding: 2px 0 1px;
+  line-height: 1.15;
+}
+.ddz .counter .ccell span {
+  display: block;
+  font-size: 10px;
+  color: #cfc6b0;
+}
+.ddz .counter .ccell b {
+  font-size: 13px;
+  color: #fff3cf;
+}
+.ddz .counter .ccell.zero {
+  opacity: 0.32;
+}
+.ddz .counter .cnote {
+  grid-column: 1 / -1;
+  font-size: 10px;
+  color: #9f9682;
+  padding-top: 2px;
+}
+
+/* 军棋：阵亡列表（点开看双方各死了什么子） */
+.deadbar {
+  margin: 2px 0 4px;
+}
+.dbtn {
+  padding: 4px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.26);
+  color: #ddd3bd;
+  font-size: 11px;
+  cursor: pointer;
+}
+.dlist {
+  display: none;
+  margin-top: 5px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.3);
+}
+.dlist.open {
+  display: block;
+}
+.drow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 0;
+}
+.dwho {
+  width: 16px;
+  font-size: 10px;
+  color: #9d9482;
+}
+.dchip {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 10px;
+  color: #eae0c8;
+}
+.jq .dchip.hid {
+  background: rgba(255, 255, 255, 0.06);
+  color: #8d8676;
+}
+.dsub {
+  font-size: 10px;
+  color: #7f7867;
 }

@@ -7,6 +7,8 @@ import { sfxBomb, sfxChip, sfxLose, sfxPass, sfxPlay, sfxWin } from '../sfx';
 
 let sel: number[] = [];
 let hintAt = 0;
+/** 记牌器面板是否展开（记牌器状态不随每次出牌重置，玩家开着就一直开着） */
+let showCnt = false;
 let lastQid = -1;
 /** 上一帧渲染的是哪一局：重开一局 Session 会换新对象，借此清掉选牌等临时状态
  *  （只比 qid 会撞车：新一局的 qid 又从 1 数起） */
@@ -296,12 +298,27 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
           ? `等 ${esc(nameOf(c, ask.seat))} 选加倍…`
           : `等 ${esc(nameOf(c, ask.seat))} 出牌…`;
 
+  // 记牌器：每个点数「除了我手里，外面还剩几张」
+  const RNK = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
+  const lbl = (r: number) =>
+    r === 16 ? '小' : r === 17 ? '大' : r === 11 ? 'J' : r === 12 ? 'Q' : r === 13 ? 'K' : r === 14 ? 'A' : r === 15 ? '2' : String(r);
+  const myCnt: Record<number, number> = {};
+  for (const id of hand) myCnt[v.rank[id]] = (myCnt[v.rank[id]] || 0) + 1;
+  const decks = v.decks || 1;
+  const cntCells = RNK.map((r) => {
+    const total = r >= 16 ? decks : decks * 4;
+    const left = Math.max(0, total - ((v.used && v.used[r]) || 0) - (myCnt[r] || 0));
+    return `<div class="ccell${left === 0 ? ' zero' : ''}"><span>${lbl(r)}</span><b>${left}</b></div>`;
+  }).join('');
+
   const mult = totalMult(v);
   el.innerHTML = `<div class="ddz">
     <div class="ddz-top">
       <div class="bot"><span class="tagx">底牌</span><span class="botc">${botCards}</span></div>
       <div class="mult"><b>×${mult}</b><span>底分 ${v.mult ?? 1}${v.bombs ? ` · 炸弹 ${v.bombs}` : ''}</span></div>
+      <button class="cntbtn${showCnt ? ' on' : ''}" data-counter>记牌</button>
     </div>
+    ${showCnt ? `<div class="counter">${cntCells}<div class="cnote">数字＝除你手上之外，外面还剩几张</div></div>` : ''}
     <div class="ddz-table">
       <div class="col">${leftSeat >= 0 ? seatHtml(c, v, leftSeat, false) : ''}</div>
       <div class="mid">
@@ -329,6 +346,12 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
       renderDdz(el, c);
     };
   });
+  const cb = el.querySelector('[data-counter]') as HTMLElement | null;
+  if (cb)
+    cb.onclick = () => {
+      showCnt = !showCnt;
+      renderDdz(el, c);
+    };
   el.querySelectorAll('[data-bid]').forEach((n) => {
     (n as HTMLElement).onclick = () => c.answer(Number((n as HTMLElement).dataset.bid));
   });

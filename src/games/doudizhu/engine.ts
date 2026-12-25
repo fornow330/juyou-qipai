@@ -322,6 +322,8 @@ export interface DzState {
   /** 本轮（这一墩）每家出的牌，界面按座位摆开；一轮全过后清空 */
   trick: { seat: number; cards: number[] }[];
   log: string[];
+  /** 记牌器：每个点数已经打出过几张（含我自己出的），界面拿它算“外面还剩几张” */
+  used: number[];
 }
 
 /** 手牌够不够硬：王、2、A 和炸弹都算分 */
@@ -433,6 +435,7 @@ export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
     acts: [],
     trick: [],
     log: [],
+    used: new Array(18).fill(0),
   };
 
   function* run(): Flow {
@@ -623,6 +626,8 @@ function apply(st: DzState, seat: number, cards: number[]): number {
   st.hand[seat] = st.hand[seat].filter((c) => !cards.includes(c));
   if (pat.k === 'bomb' || pat.k === 'rocket') st.bombs++;
   st.last = { seat, cards: cards.slice(), pat };
+  // 记牌器：出的每张牌都记一次账，重开一局会整体重置
+  for (const c of cards) st.used[st.rank[c]] = (st.used[st.rank[c]] || 0) + 1;
   // 同一墩里同一家可能出过不止一手（被别人压过后又压回去），桌面上只留他最新那手
   const at = st.trick.findIndex((x) => x.seat === seat);
   if (at >= 0) st.trick[at] = { seat, cards: cards.slice() };
@@ -670,6 +675,7 @@ export function view(st: DzState, seat: number) {
     trick: st.trick,
     rank: st.rank,
     suit: st.suit,
+    used: st.used,
   };
 }
 

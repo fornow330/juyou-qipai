@@ -146,6 +146,7 @@ export function renderJq(el: HTMLElement, c: Ctx) {
     <div class="center fit"><div class="jq">${boardSvg()}${cells.join('')}</div></div>
     <div class="mine">
       <div class="tip">${tipText(c, v, ask, setup)}</div>
+      ${deadHtml(c, v)}
       ${setup ? '<div class="actions"><button class="btn ghost" data-shuffle>换一种布阵</button><button class="btn" data-ok>确认布阵</button></div>' : ''}
       ${v.log && v.log.length ? `<div class="logline">${esc(v.log[v.log.length - 1])}</div>` : ''}
       ${v.phase === 'over' ? '<div class="actions"><span class="sub">点上方「再来一局」重开</span></div>' : ''}
@@ -153,6 +154,9 @@ export function renderJq(el: HTMLElement, c: Ctx) {
   </div>`;
 
   fitBoard(el);
+
+  const dl = el.querySelector('[data-dead]') as HTMLElement | null;
+  if (dl) dl.onclick = () => { (dl.nextElementSibling as HTMLElement | null)?.classList.toggle('open'); };
 
   // 吃子 / 阵亡 / 炸弹同归 / 夺旗：落点红圈荡一下，让交战有反馈
   {
@@ -303,6 +307,25 @@ function fitBoard(el: HTMLElement) {
   const w = box.clientWidth;
   const bh = Math.min(h, (w * 12) / 5);
   board.style.height = `${Math.floor(bh)}px`;
+}
+
+/** 阵亡列表：打到最后能回看双方各死了哪些子（敌方未亮明的显示成「?」） */
+function deadHtml(c: Ctx, v: any) {
+  const list: { o: number; t: number; c: number }[] = v.dead || [];
+  if (!list.length) return '';
+  const me = c.mySeat;
+  const mine = list.filter((d) => d.o === me);
+  const foe = list.filter((d) => d.o !== me);
+  // 军棋规则：交战过的子双方都亮明，所以阵亡列表直接写子名，鼠标停留能看死在哪
+  const chip = (d: any) =>
+    `<span class="dchip" title="第${(d.c % 5) + 1}列第${Math.floor(d.c / 5) + 1}行">${T_NAME[d.t] || '子'}</span>`;
+  return `<div class="deadbar">
+    <button class="dbtn" data-dead>阵亡 ${mine.length} : ${foe.length}</button>
+    <div class="dlist">
+      <div class="drow"><span class="dwho">我</span>${mine.map((d) => chip(d)).join('') || '<span class="dsub">无</span>'}</div>
+      <div class="drow"><span class="dwho">敌</span>${foe.map((d) => chip(d)).join('') || '<span class="dsub">无</span>'}</div>
+    </div>
+  </div>`;
 }
 
 function esc(s: any) {

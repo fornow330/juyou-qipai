@@ -139,6 +139,8 @@ export interface JqState {
   reason: string;
   quiet: number;
   log: string[];
+  /** 阵亡棋子（含谁的、什么子、死在哪格），打完能回看损失了什么 */
+  dead: { o: number; t: number; c: number }[];
 }
 
 const rank = (t: number) => (t >= 1 && t <= 9 ? t : 99);
@@ -297,6 +299,9 @@ function applyMove(st: JqState, from: number, to: number): string {
   }
   if (!p.dead && isHQ(p.c)) p.rev = true;
   st.last = { from, to, by: p.o, text };
+  // 死在交战那一格（同归于尽两个都记在这一格）
+  if (p.dead) st.dead.push({ o: p.o, t: p.t, c: to });
+  if (d && d.dead) st.dead.push({ o: d.o, t: d.t, c: to });
   st.log.push(text);
   if (st.log.length > 40) st.log.shift();
   return text;
@@ -422,6 +427,7 @@ export function create(cfg: GameCfg): { state: JqState; flow: Flow } {
     reason: '',
     quiet: 0,
     log: [],
+    dead: [],
   };
   const r = rng(cfg.seed);
 
@@ -507,6 +513,7 @@ export function view(st: JqState, seat: number) {
     reason: st.reason,
     last: st.last,
     log: st.log,
+    dead: st.dead,
     alive: [0, 1].map((o) => st.pieces.filter((p) => !p.dead && p.o === o).length),
     moves: st.phase === 'play' && st.turn === seat ? legalMoves(st, seat) : [],
   };
