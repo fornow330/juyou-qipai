@@ -292,7 +292,12 @@ function tipText(c: Ctx, v: any, ask: any, setup: boolean) {
   if (setup) return '布阵：点两个自己的棋子可以交换位置，军旗必须在大本营、地雷在底线两排';
   if (v.phase === 'setup') return `等 ${esc(c.table.seats[ask?.seat]?.name || '对方')} 布阵…`;
   if (!ask) return '等待…';
-  if (ask.seat === c.mySeat) return v.last ? `你出动（上一步：${v.last.text}）` : '你出动';
+  if (ask.seat === c.mySeat) {
+    if (!v.last) return '你出动';
+    // 自己走的子可以直接报名字，比只看坐标好回想
+    const nm = v.last.by === c.mySeat && v.last.t > 0 ? `${T_NAME[v.last.t]} · ` : '';
+    return `你出动（上一步：${nm}${v.last.text}）`;
+  }
   return `等 ${esc(c.table.seats[ask.seat]?.name || '')} 走棋…`;
 }
 

@@ -133,7 +133,7 @@ export interface JqState {
   seed: number;
   pieces: Piece[];
   turn: number;
-  last: { from: number; to: number; by: number; text: string } | null;
+  last: { from: number; to: number; by: number; text: string; t: number; rev: boolean } | null;
   phase: 'setup' | 'play' | 'over';
   winner: number;
   reason: string;
@@ -298,7 +298,9 @@ function applyMove(st: JqState, from: number, to: number): string {
     st.quiet = 0;
   }
   if (!p.dead && isHQ(p.c)) p.rev = true;
-  st.last = { from, to, by: p.o, text };
+  // 带上棋子和「是否已亮明」：自己走子当然知道自己是什么子，
+  // 敌方没亮明的子不能借上一步提示泄出去
+  st.last = { from, to, by: p.o, text, t: p.t, rev: p.rev };
   // 死在交战那一格（同归于尽两个都记在这一格）
   if (p.dead) st.dead.push({ o: p.o, t: p.t, c: to });
   if (d && d.dead) st.dead.push({ o: d.o, t: d.t, c: to });
@@ -511,7 +513,9 @@ export function view(st: JqState, seat: number) {
     phase: st.phase,
     winner: st.winner,
     reason: st.reason,
-    last: st.last,
+    last: st.last
+      ? { ...st.last, t: st.last.by === seat || st.last.rev ? st.last.t : -1 }
+      : null,
     log: st.log,
     dead: st.dead,
     alive: [0, 1].map((o) => st.pieces.filter((p) => !p.dead && p.o === o).length),

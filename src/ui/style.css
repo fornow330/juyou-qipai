@@ -2065,3 +2065,56 @@ input.txt::placeholder {
 .ddz .btn.round.rec {
   box-shadow: 0 0 0 2px var(--gold), 0 6px 14px rgba(0, 0, 0, 0.35);
 }
+
+/* 象棋棋谱：可折叠，红左黑右，最新一手高亮 */
+.notes {
+  margin: 4px 0 2px;
+  font-size: 12px;
+}
+.notes .nhead {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.26);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #ddd3bd;
+  font-size: 11px;
+  cursor: pointer;
+}
+.notes .nhead b {
+  color: #ffd66b;
+}
+.notes .nlist {
+  display: none;
+  margin-top: 5px;
+  max-height: 108px;
+  overflow-y: auto;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.3);
+}
+.notes.open .nlist {
+  display: block;
+}
+.notes .nrow {
+  display: grid;
+  grid-template-columns: 24px 1fr 1fr;
+  gap: 4px;
+  padding: 2px 0;
+  border-bottom: 1px dashed rgba(255, 255, 255, 0.07);
+}
+.notes .nno {
+  color: #7f7867;
+  font-size: 10px;
+  line-height: 1.7;
+}
+.notes .nred {
+  color: #ff9d8a;
+}
+.notes .nblk {
+  color: #c9c2ae;
+}
+.notes .cur {
+  font-weight: 700;
+  color: #ffd66b;
+}

@@ -144,6 +144,7 @@ export function renderXq(el: HTMLElement, c: Ctx) {
           : ''
       }
       <div class="tip">${v.phase === 'over' ? (v.winner === 2 ? `和棋：${v.reason}` : `${v.winner === c.mySeat ? '你赢了' : '你输了'}（${v.reason}）`) : myTurn ? `你执${sideTxt(c.mySeat)}，该你走` : `等 ${esc(c.table.seats[ask?.seat ?? -1]?.name || '')} 走棋…`}</div>
+      ${notesHtml(v)}
       <div class="actions">
         ${v.phase === 'over' ? '<span class="sub">点上方「再来一局」重开</span>' : ''}
       </div>
@@ -164,6 +165,8 @@ export function renderXq(el: HTMLElement, c: Ctx) {
               : esc(v.reason);
     showOver('xiangqi', t, sub, c, '');
   } else clearOver('xiangqi');
+  const nh = el.querySelector('[data-notes]') as HTMLElement | null;
+  if (nh) nh.onclick = () => nh.parentElement?.classList.toggle('open');
   el.querySelectorAll('[data-cell]').forEach((n) => {
     const cell = Number((n as HTMLElement).dataset.cell);
     (n as HTMLElement).onclick = () => {
@@ -190,6 +193,25 @@ export function renderXq(el: HTMLElement, c: Ctx) {
   const again = el.querySelector('[data-again]') as HTMLElement | null;
   if (again)
     again.onclick = () => c.table.restart({ seed: (Date.now() % 100000) + 3, seats: 2, opts: {} });
+}
+
+/** 棋谱：按回合两两排列，红左黑右，最新一步高亮。象棋不带记谱等于走完就忘。 */
+function notesHtml(v: any) {
+  const notes: { no: number; seat: number; txt: string }[] = v.notes || [];
+  if (!notes.length) return '';
+  // 每两步凑一行：红先走，所以第 1、3、5… 是红
+  const rows: string[] = [];
+  for (let i = 0; i < notes.length; i += 2) {
+    const a = notes[i];
+    const b = notes[i + 1];
+    const last = i + 1 >= notes.length - 1;
+    rows.push(
+      `<div class="nrow"><span class="nno">${(a.no + 1) / 2}</span>` +
+        `<span class="nred${last && !b ? ' cur' : ''}">${esc(a.txt)}</span>` +
+        `<span class="nblk${last && b ? ' cur' : ''}">${b ? esc(b.txt) : ''}</span></div>`,
+    );
+  }
+  return `<div class="notes"><div class="nhead" data-notes>棋谱 <b>${notes.length}</b> 手 ▾</div><div class="nlist">${rows.join('')}</div></div>`;
 }
 
 function esc(s: any) {

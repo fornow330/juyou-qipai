@@ -26,6 +26,57 @@ export const PIECE_TXT: Record<number, [string, string]> = {
 };
 
 export const idx = (x: number, y: number) => y * 9 + x;
+
+const CN = ['一', '二', '三', '四', '五', '六', '七', '八', '九'];
+
+/** 中文记谱（炮二平五 这种）。
+ *  规则要点：红方从右往左数 1-9，黑方从左往右数 1-9；
+ *  同列有两个以上同种子用「前/后」代替列号；
+ *  车炮兵将进退写步数，马象士进退写目标列号。 */
+export function notate(board: number[], from: number, to: number): string {
+  const p = board[from];
+  if (!p) return '';
+  const type = typeOf(p);
+  const col = colorOf(p);
+  const name: string = PIECE_TXT[type][col === 1 ? 1 : 0];
+  const fx = from % 9;
+  const fy = Math.floor(from / 9);
+  const tx = to % 9;
+  const ty = Math.floor(to / 9);
+  // 红方用中文数字，黑方用阿拉伯数字——跟正式棋谱的写法一致，一眼能分出谁走的
+  const num = (x: number): string => {
+    const n = col === 0 ? 9 - x : x + 1;
+    return col === 0 ? (CN[n - 1] as string) : String(n);
+  };
+
+  // 同一列上还有没有同种同色的棋子
+  const same: number[] = [];
+  for (let y = 0; y < 10; y++) if (board[idx(fx, y)] === p) same.push(y);
+  let head: string;
+  if (same.length >= 2) {
+    same.sort((a, b) => a - b);
+    // 「前」是朝对方那一侧：红方在前=行号小，黑方在前=行号大
+    const order = col === 0 ? same : same.slice().reverse();
+    const i = order.indexOf(fy);
+    const tag =
+      order.length === 2 ? (i === 0 ? '前' : '后') : order.length === 3 ? (['前', '中', '后'][i] as string) : (CN[i] as string);
+    head = `${tag}${name}`;
+  } else {
+    head = `${name}${num(fx)}`;
+  }
+
+  let act: string;
+  if (ty === fy) act = `平${num(tx)}`;
+  else {
+    const forward = col === 0 ? ty < fy : ty > fy;
+    const dir = forward ? '进' : '退';
+    // 直行的走子写步数，斜行的写落到哪一列
+    const bySteps = type === R || type === C || type === P || type === K;
+    const step = Math.abs(ty - fy);
+    act = `${dir}${bySteps ? (col === 0 ? (CN[step - 1] as string) : String(step)) : num(tx)}`;
+  }
+  return head + act;
+}
 const inBoard = (x: number, y: number) => x >= 0 && x < 9 && y >= 0 && y < 10;
 
 export const START = (() => {
@@ -427,6 +478,8 @@ export interface XqState {
   board: number[];
   turn: number;
   last: { from: number; to: number; cap?: boolean } | null;
+  /** 中文记谱的走子记录，一步一条 */
+  notes: { no: number; seat: number; txt: string }[];
   moveNo: number;
   quiet: number;
   reps: Record<string, number>;
@@ -445,6 +498,7 @@ export function create(_cfg: GameCfg): { state: XqState; flow: Flow } {
     board: START.slice(),
     turn: 0,
     last: null,
+    notes: [],
     moveNo: 0,
     quiet: 0,
     reps: {},
@@ -475,9 +529,11 @@ export function create(_cfg: GameCfg): { state: XqState; flow: Flow } {
       let mv = legal.find(([f, t]) => f === from && t === to) || null;
       if (!mv) mv = bestMove(st.board, col, 2) || legal[0];
       const captured = st.board[mv[1]] !== 0;
+      const note = notate(st.board, mv[0], mv[1]);
       st.board[mv[1]] = st.board[mv[0]];
       st.board[mv[0]] = 0;
       st.last = { from: mv[0], to: mv[1], cap: captured };
+      st.notes.push({ no: st.moveNo + 1, seat: col, txt: note + (captured ? '（吃）' : '') });
       st.moveNo++;
       st.quiet = captured ? 0 : st.quiet + 1;
       st.turn = 1 - col;
@@ -533,6 +589,7 @@ export function view(st: XqState, seat: number) {
     turn: st.turn,
     seat,
     last: st.last,
+    notes: st.notes,
     check: st.check,
     phase: st.phase,
     winner: st.winner,
