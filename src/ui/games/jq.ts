@@ -134,7 +134,9 @@ function paintFx(el: HTMLElement) {
     n.style.setProperty('--hitd', `${d}s`);
   }
   const pop = document.createElement('div');
-  pop.className = 'bpop' + (fx.kill ? ' kill' : '');
+  // 最左/最右一列的落点，浮字居中会飘出棋盘外，改成贴边对齐
+  const cx2 = fx.to % 5;
+  pop.className = 'bpop' + (fx.kill ? ' kill' : '') + (cx2 <= 0 ? ' lft' : cx2 >= 4 ? ' rgt' : '');
   pop.textContent = fx.text;
   pop.style.animationDelay = `${d}s`;
   host.appendChild(pop);

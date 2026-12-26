@@ -1767,7 +1767,8 @@ input.txt::placeholder {
   position: absolute;
   left: 50%;
   bottom: 78%;
-  transform: translateX(-50%);
+  --tx: -50%;
+  transform: translate(var(--tx), 0);
   padding: 2px 7px;
   border-radius: 7px;
   background: rgba(18, 26, 22, 0.92);
@@ -1788,19 +1789,28 @@ input.txt::placeholder {
 @keyframes jqPop {
   0% {
     opacity: 0;
-    transform: translate(-50%, 6px) scale(0.9);
+    transform: translate(var(--tx), 6px) scale(0.9);
   }
   18% {
     opacity: 1;
-    transform: translate(-50%, 0) scale(1);
+    transform: translate(var(--tx), 0) scale(1);
   }
   70% {
     opacity: 1;
   }
   100% {
     opacity: 0;
-    transform: translate(-50%, -14px) scale(1);
+    transform: translate(var(--tx), -14px) scale(1);
   }
+}
+/* 棋盘最左/最右一列：浮字自己贴边，别飘出去 */
+.jq .c .bpop.lft {
+  --tx: 0%;
+  left: 2%;
+}
+.jq .c .bpop.rgt {
+  --tx: -100%;
+  left: 98%;
 }
 @keyframes jqHit {
   0% {
