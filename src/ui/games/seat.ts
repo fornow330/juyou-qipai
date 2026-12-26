@@ -22,8 +22,8 @@ export interface SeatOpts {
 }
 
 export function pseat(o: SeatOpts): string {
-  return `<div class="pseat ${o.me ? 'me' : ''} ${o.turn ? 'turn' : ''}">
-    <div class="ava">${AVATAR[Math.abs(o.seat) % AVATAR.length]}${o.tag ? `<b class="ptag">${esc(o.tag)}</b>` : ''}</div>
+  return `<div class="pseat ${o.me ? 'me' : ''} ${o.turn ? 'turn' : ''}" data-s="${o.seat}">
+    <div class="ava"><span class="af">${AVATAR[Math.abs(o.seat) % AVATAR.length]}</span>${o.tag ? `<b class="ptag">${esc(o.tag)}</b>` : ''}</div>
     <div class="who">
       <div class="nm">${esc(o.name)}${o.away ? '<i class="away">断线</i>' : ''}${o.badge ? `<em class="badge">${esc(o.badge)}</em>` : ''}</div>
       ${o.meta ? `<div class="cnt">${esc(o.meta)}</div>` : ''}

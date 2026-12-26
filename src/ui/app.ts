@@ -6,6 +6,7 @@ import { renderXq } from './games/xq';
 import { renderJq } from './games/jq';
 import { renderMj } from './games/mj';
 import { isMuted, setMuted, unlockAudio } from './sfx';
+import { recBadge } from './record';
 
 const ICONS: Record<string, string> = { ddz3: '🃏', ddz4: '🃏', xiangqi: '♟', junqi: '🎖', majiang: '🀄' };
 
@@ -92,6 +93,7 @@ export class App {
             <span>
               <span class="nm">${g.name}</span>
               <span class="ds">${g.desc} · ${g.min === g.max ? `${g.min} 人` : `${g.min}–${g.max} 人`}</span>
+              ${recBadge(g.id) ? `<i class="rc">战绩 ${recBadge(g.id)}</i>` : ''}
             </span>
           </button>`,
           )

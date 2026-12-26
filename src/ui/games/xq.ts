@@ -2,6 +2,7 @@ import { esc } from '../esc';
 import type { Ctx } from '../app';
 import { sfxCapture, sfxClack, sfxLose, sfxStep, sfxWin } from '../sfx';
 import { clearOver, showOver } from './overbox';
+import { recordOnce, recText } from '../record';
 import { pseat } from './seat';
 import { PIECE_TXT, colorOf, idx, legalMoves, typeOf } from '../../games/xiangqi/engine';
 
@@ -147,7 +148,11 @@ export function renderXq(el: HTMLElement, c: Ctx) {
       <div class="tip">${v.phase === 'over' ? (v.winner === 2 ? `和棋：${v.reason}` : `${v.winner === c.mySeat ? '你赢了' : '你输了'}（${v.reason}）`) : myTurn ? `你执${sideTxt(c.mySeat)}，该你走` : `等 ${esc(c.table.seats[ask?.seat ?? -1]?.name || '')} 走棋…`}</div>
       ${notesHtml(v)}
       <div class="actions">
-        
+        ${
+          c.table.mode === 'solo' && v.phase !== 'over' && (v.notes || []).length
+            ? '<button class="btn ghost sm" data-undo>悔棋</button>'
+            : ''
+        }
       </div>
     </div>
   </div>`;
@@ -164,7 +169,9 @@ export function renderXq(el: HTMLElement, c: Ctx) {
             : v.reason === '长将判负'
               ? `${v.winner === c.mySeat ? esc(oppName) : '你'}一直将军不肯变着，长将判负`
               : esc(v.reason);
-    showOver('xiangqi', t, sub, c, '');
+    const seed = (c.table.session as any)?.cfg?.seed ?? 0;
+    const rec = recordOnce(c.def?.id || 'xiangqi', String(seed), v.winner === 2 ? 'd' : v.winner === c.mySeat ? 'w' : 'l');
+    showOver('xiangqi', t, sub, c, '', recText(rec), v.winner === c.mySeat);
     // 底部那颗按钮先于结算层画出来，挂完就把重复的撤掉
   } else clearOver('xiangqi');
   const nh = el.querySelector('[data-notes]') as HTMLElement | null;
@@ -192,6 +199,11 @@ export function renderXq(el: HTMLElement, c: Ctx) {
       renderXq(el, c);
     };
   });
+  const ud = el.querySelector('[data-undo]') as HTMLElement | null;
+  if (ud)
+    ud.onclick = () => {
+      if (!c.table.undo()) c.toast('这一步撤不了');
+    };
   const again = el.querySelector('[data-again]') as HTMLElement | null;
   if (again)
     again.onclick = () => c.table.restart({ seed: (Date.now() % 100000) + 3, seats: 2, opts: {} });

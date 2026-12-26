@@ -347,6 +347,8 @@ export interface DzState {
   bid: number;
   /** 每人是否加倍：地主加倍全局翻倍，农民加倍只影响他自己那份 */
   dbl: number[];
+  /** 每人是否明牌：明牌的人手牌对所有人亮出，整局倍数再 ×2（多人明牌也只翻一次） */
+  ming: number[];
   phase: 'bid' | 'dbl' | 'play' | 'over';
   winner: number;
   result: { seat: number; score: number }[] | null;
@@ -471,6 +473,7 @@ export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
     bombs: 0,
     bid: 0,
     dbl: [],
+    ming: [],
     phase: 'bid',
     winner: -1,
     result: null,
@@ -509,6 +512,7 @@ export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
       st.acts = new Array(seats).fill(null) as (string | null)[];
       st.trick = [];
       st.dbl = new Array(seats).fill(0) as number[];
+      st.ming = new Array(seats).fill(0) as number[];
       st.phase = 'bid';
       st.log = [];
       yield say({ ev: 'deal', bottom: st.bottom.length });
@@ -557,10 +561,13 @@ export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
       for (let i = 0; i < seats; i++) {
         const s = (highSeat + i) % seats;
         const v: unknown = yield ask({ t: 'dbl', seat: s, d: {} });
-        const on = Number(v) === 1 ? 1 : 0;
+        const nv = Number(v);
+        const on = nv === 1 || nv === 2 ? 1 : 0;
+        const ming = nv === 2 ? 1 : 0;
         st.dbl[s] = on;
-        st.acts[s] = on ? '加倍' : '不加倍';
-        yield say({ ev: 'dbl', seat: s, on });
+        st.ming[s] = ming;
+        st.acts[s] = ming ? '加倍 · 明牌' : on ? '加倍' : '不加倍';
+        yield say({ ev: 'dbl', seat: s, on, ming });
       }
       st.acts = new Array(seats).fill(null) as (string | null)[];
       st.phase = 'play';
@@ -625,6 +632,7 @@ export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
       const li = st.landlord;
       const lwin = st.winner === li;
       let mult = st.mult * Math.pow(2, st.bombs);
+      if ((st.ming || []).some((x) => x)) mult *= 2; // 明牌全局翻倍
       const spring = isSpring(lwin, st.played, st.farmerPlayed);
       if (lwin && st.farmerPlayed === 0) mult *= 2; // 春天
       if (!lwin && st.played <= 1) mult *= 2; // 反春天
@@ -717,6 +725,9 @@ export function view(st: DzState, seat: number) {
     finalMult: st.finalMult,
     spring: st.spring,
     dbl: st.dbl,
+    ming: st.ming,
+    // 有人明牌就把那几张牌亮出来（锁步下每家本地都有整局，藏在 view 里只是不让看）
+    shown: (st.ming || []).some((x) => x) ? st.hand.map((h, i) => ((st.ming || [])[i] ? h : null)) : null,
     bombs: st.bombs,
     bid: st.bid,
     winner: st.winner,

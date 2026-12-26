@@ -1,8 +1,9 @@
 import { esc } from '../esc';
 import type { Ctx } from '../app';
-import { SUITS, suitOf, tileName } from '../../games/mahjong/engine';
+import { SUITS, suitOf, tileName, tingOf } from '../../games/mahjong/engine';
 import { pseat } from './seat';
 import { sfxClack, sfxHu, sfxLose, sfxPass, sfxStep, sfxWin } from '../sfx';
+import { recordOnce, recText } from '../record';
 
 let sel: number[] = [];
 let lastQid = -1;
@@ -128,6 +129,14 @@ export function renderMj(el: HTMLElement, c: Ctx) {
       <div class="pl lf">${riverOf(seatAt(3), 'opp')}</div>
       <div class="pl hub">
         ${showBar ? `<div class="hubar">${esc(huBarText)}</div>` : ''}
+        ${
+          swapQ
+            ? `<div class="swaphint d${v.dir ?? 0}">
+                <span class="ar">${['→', '↑', '←'][v.dir ?? 0]}</span>
+                <span class="tx">换三张 给${DIR_TXT[v.dir] ?? '下家'}</span>
+              </div>`
+            : ''
+        }
         <div class="mnews">${(v.log || [])
           .slice(-3)
           .reverse()
@@ -159,6 +168,22 @@ export function renderMj(el: HTMLElement, c: Ctx) {
 
   const hand: number[] = v.hand || [];
   const drawn = v.turn === me ? v.drawn : -1;
+
+  /* 进张提示：轮到自己出牌时，把「打掉这张之后能听哪几张」算出来。
+     血流成河一个人可能胡好几把，听牌是后面还能再胡的依据，比单纯看番值更实用。 */
+  const tingMap = new Map<number, number[]>();
+  if (myTurnQ && hand.length % 3 === 2 && v.missing[me] >= 0) {
+    const melds = v.melds[me] || [];
+    const kinds = Array.from(new Set(hand[0] === undefined ? [] : hand));
+    for (const k of kinds) {
+      if (suitOf(k) === v.missing[me]) continue;
+      // 打掉一张剩 3n+1 张，才是 tingOf 认的「听牌形」
+      const h2 = hand.slice();
+      h2.splice(h2.indexOf(k), 1);
+      const t = tingOf(h2, melds, v.missing[me]);
+      if (t.length) tingMap.set(k, t);
+    }
+  }
   const queNow = v.missing[me] >= 0 ? v.missing[me] : -1;
   // 手牌按牌面排序显示，但选择记的是原始下标，所以三张一样的牌能各选各的
   const idxHand = hand.map((t, i) => [t, i] as [number, number]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -181,7 +206,13 @@ export function renderMj(el: HTMLElement, c: Ctx) {
       (isDrawnLast && k === order.length - 1 && order.length > 1 ? '<span class="gap"></span>' : '') +
       tileHtml(
         t,
-        [swapQ && sel.includes(i) ? 'sel' : '', queNow >= 0 && suitOf(t) === queNow ? 'que' : ''].filter(Boolean).join(' '),
+        [
+          swapQ && sel.includes(i) ? 'sel' : '',
+          queNow >= 0 && suitOf(t) === queNow ? 'que' : '',
+          tingMap.has(t) ? 'ting' : '',
+        ]
+          .filter(Boolean)
+          .join(' '),
         i,
       ),
     )
@@ -220,7 +251,14 @@ export function renderMj(el: HTMLElement, c: Ctx) {
       ${canHu ? '<button class="btn" data-hu>胡</button>' : ''}
       ${gangList.map((t) => `<button class="btn ghost" data-gang="${t}">暗杠 ${tileName(t)}</button>`).join('')}
       ${buList.map((t: number) => `<button class="btn ghost" data-bugang="${t}">补杠 ${tileName(t)}</button>`).join('')}
-      <span class="logline">点一张牌打出去</span>`;
+      ${
+        tingMap.size
+          ? `<div class="tingrow"><b>打这张能听</b>${Array.from(tingMap.entries())
+              .slice(0, 3)
+              .map(([k, l]) => `<span class="tg">打${tileName(k)} → 听 ${l.map((x) => tileName(x)).join(' ')}</span>`)
+              .join('')}</div>`
+          : '<span class="logline">点一张牌打出去</span>'
+      }`;
   } else if (claimQ) {
     const d = ask.d || {};
     actions = `
@@ -430,8 +468,12 @@ function overlay(c: Ctx, v: any) {
   const div = document.createElement('div');
   div.className = 'overlay';
   div.dataset.mjover = '1';
-  div.innerHTML = `<div class="card2">
+  const seed = (c.table.session as any)?.cfg?.seed ?? 0;
+  const myScore = v.scores[c.mySeat] ?? 0;
+  const rec = recordOnce(c.def?.id || 'majiang', String(seed), myScore > 0 ? 'w' : myScore < 0 ? 'l' : 'd');
+  div.innerHTML = `<div class="card2 ${myScore > 0 ? 'won' : 'lost'}">
     <h2>本局结束</h2>
+    <div class="recrow">${recText(rec)}</div>
     <div style="margin:8px 0">${rows}</div>
     <div style="text-align:left;max-height:30vh;overflow:auto">${wins || '<div class="sub">流局，没人胡</div>'}${extraLines}</div>
     ${c.table.mode !== 'guest' ? '<div style="height:12px"></div><button class="btn" data-again>再来一局</button>' : '<div class="sub">等房主开下一局</div>'}

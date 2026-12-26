@@ -2410,3 +2410,306 @@ input.txt::placeholder {
   position: relative;
   z-index: 1;
 }
+
+/* 桌心那一手：比侧边的牌大一号，牌多时压得更紧，正好落在绒面正中。
+   类名不能用 mid：`.ddz-table .mid` 是中间那一整列，卡片挂上 mid 会被当成整列撑成 flex:1。 */
+.ddz .pcards.zd {
+  flex-wrap: nowrap;
+  justify-content: center;
+  gap: 0;
+}
+.ddz .pcards.zd .card.zd {
+  width: 40px;
+  height: 58px;
+  margin-left: -12px;
+  border-radius: 5px;
+}
+.ddz .pcards.zd .card.zd:first-child {
+  margin-left: 0;
+}
+.ddz .pcards.zd .card.zd .r {
+  font-size: 13px;
+}
+.ddz .pcards.zd .card.zd .s {
+  font-size: 11px;
+  top: 13px;
+}
+.ddz .pcards.zd .card.zd .big {
+  font-size: 18px;
+}
+/* 牌多（飞机、连对）时整手再缩一点，别顶出绒面 */
+.ddz .pcards.zd:has(.card:nth-child(9)) .card.zd {
+  width: 32px;
+  height: 47px;
+  margin-left: -14px;
+}
+.ddz .felt .playzone.live {
+  justify-content: center;
+  animation: pz-in 0.18s ease-out both;
+}
+.ddz .plabel {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  text-align: center;
+}
+
+/* ---------- 座位头像：按座位分色，一眼分清四家 ---------- */
+.pseat[data-s='0'] .ava {
+  background: linear-gradient(180deg, #d9b45a, #8a6516);
+}
+.pseat[data-s='1'] .ava {
+  background: linear-gradient(180deg, #4a86c4, #1f3f60);
+}
+.pseat[data-s='2'] .ava {
+  background: linear-gradient(180deg, #9163c4, #412561);
+}
+.pseat[data-s='3'] .ava {
+  background: linear-gradient(180deg, #35a08a, #16544a);
+}
+.pseat .ava {
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 255, 255, 0.22),
+    inset 0 -6px 10px rgba(0, 0, 0, 0.28),
+    0 2px 5px rgba(0, 0, 0, 0.35);
+}
+.pseat .ava .af {
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.45));
+}
+/* 轮到谁出牌：头像外面再点一圈呼吸光，比只加一圈静态金边明显 */
+.pseat.turn .ava {
+  animation: pseat-turn 1.6s ease-in-out infinite;
+}
+@keyframes pseat-turn {
+  0%,
+  100% {
+    box-shadow:
+      inset 0 0 0 2px rgba(255, 255, 255, 0.22),
+      0 0 0 2px var(--gold);
+  }
+  50% {
+    box-shadow:
+      inset 0 0 0 2px rgba(255, 255, 255, 0.22),
+      0 0 0 4px rgba(232, 197, 106, 0.5);
+  }
+}
+
+/* ---------- 象棋与军棋：棋子用楷体，像真的木棋 ---------- */
+.xq .c .p,
+.jq .p {
+  font-family: 'KaiTi', 'STKaiti', 'Kaiti SC', '楷体', 'Songti SC', serif;
+  letter-spacing: 0;
+}
+
+/* ---------- 象棋棋谱：默认摊开，收着等于白记 ---------- */
+.notes .nlist {
+  display: block;
+  max-height: 132px;
+}
+.notes:not(.open) .nlist {
+  display: block;
+}
+.notes .nhead {
+  margin-bottom: 2px;
+}
+
+/* ---------- 结算层：胜负配色 + 进来时弹一下 ---------- */
+.overlay .card2 {
+  animation: over-in 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
+}
+@keyframes over-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+}
+.overlay .card2 h2 {
+  text-align: center;
+}
+.overlay .card2 .recrow {
+  text-align: center;
+  font-size: 11px;
+  color: var(--muted);
+  margin: 2px 0 10px;
+}
+.overlay .card2 .res {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  margin-bottom: 5px;
+}
+.overlay .card2 .res .win {
+  color: var(--gold);
+  font-weight: 800;
+}
+.overlay .card2 .res .win + span {
+  color: var(--gold);
+}
+
+/* ---------- 首页卡片上的战绩小字 ---------- */
+.gamecard .rc {
+  display: block;
+  font-size: 10px;
+  color: var(--gold);
+  opacity: 0.85;
+  margin-top: 2px;
+}
+
+/* ---------- 麻将换三张：桌心画一个箭头指出去哪儿 ---------- */
+.mj .swaphint {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  margin-bottom: 2px;
+  animation: swap-pulse 1.4s ease-in-out infinite;
+}
+.mj .swaphint .ar {
+  font-size: 26px;
+  line-height: 1;
+  color: var(--gold);
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+  font-weight: 900;
+}
+.mj .swaphint .tx {
+  font-size: 10px;
+  color: #ffe9b0;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+}
+.mj .swaphint.d1 .ar {
+  animation: swap-up 1.4s ease-in-out infinite;
+}
+.mj .swaphint.d0 .ar {
+  animation: swap-rt 1.4s ease-in-out infinite;
+}
+.mj .swaphint.d2 .ar {
+  animation: swap-lf 1.4s ease-in-out infinite;
+}
+@keyframes swap-pulse {
+  50% {
+    opacity: 0.7;
+  }
+}
+@keyframes swap-rt {
+  50% {
+    transform: translateX(3px);
+  }
+}
+@keyframes swap-lf {
+  50% {
+    transform: translateX(-3px);
+  }
+}
+@keyframes swap-up {
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+/* ---------- 麻将：打了就能听牌的那几张，牌角挂个金三角 ---------- */
+.mj .tile.ting::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  border: 0 solid transparent;
+  border-width: 0 0 9px 9px;
+  border-bottom-color: var(--gold);
+  border-radius: 0 0 4px 0;
+}
+.mj .tile {
+  position: relative;
+}
+.mj .tingrow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  justify-content: center;
+  width: 100%;
+  font-size: 11px;
+  color: #ffe9b0;
+}
+.mj .tingrow b {
+  color: var(--gold);
+}
+.mj .tingrow .tg {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(232, 197, 106, 0.14);
+  border: 1px solid rgba(232, 197, 106, 0.3);
+}
+
+/* ---------- 斗地主明牌：把亮出来的手牌压成一条，横着扫一眼就够 ---------- */
+.ddz .mingstrip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  overflow-x: auto;
+  padding: 2px 6px 4px;
+  box-sizing: border-box;
+}
+.ddz .mingstrip .who {
+  font-size: 10px;
+  color: var(--gold);
+  white-space: nowrap;
+  flex: none;
+}
+.ddz .mingstrip .cards {
+  display: flex;
+  flex: none;
+}
+.ddz .mingstrip .cards .card {
+  width: 22px;
+  height: 30px;
+  margin-left: -11px;
+  transform: scale(0.92);
+  transform-origin: left center;
+}
+.ddz .mingstrip .cards .card:first-child {
+  margin-left: 0;
+}
+.ddz .x2.ming {
+  background: #a4552a;
+  color: #ffe9c7;
+  margin-left: 2px;
+}
+
+/* ---------- 军棋棋子：做成真棋子那种厚牌，米黄我方 / 蓝灰敌方 ---------- */
+.jq .p {
+  width: 90%;
+  height: 88%;
+  border-radius: 5px;
+  font-size: clamp(9px, 2.4vw, 12px);
+  font-weight: 700;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0) 46%),
+    linear-gradient(180deg, #f6e8c8, #d9bd83);
+  color: #3a2703;
+  box-shadow:
+    inset 0 0 0 1px rgba(120, 84, 24, 0.55),
+    inset 0 -3px 0 rgba(140, 100, 32, 0.28),
+    0 2px 4px rgba(0, 0, 0, 0.42);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+.jq .p.foe {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0) 46%),
+    linear-gradient(180deg, #7b8ea6, #41536a);
+  color: #f2f6fb;
+  box-shadow:
+    inset 0 0 0 1px rgba(20, 32, 48, 0.6),
+    inset 0 -3px 0 rgba(10, 20, 34, 0.35),
+    0 2px 4px rgba(0, 0, 0, 0.45);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.5);
+}
+.jq .p.sel {
+  box-shadow:
+    0 0 0 2px var(--gold),
+    0 0 10px rgba(232, 197, 106, 0.6);
+}

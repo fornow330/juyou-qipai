@@ -97,6 +97,8 @@ export class Table {
   private rejoin = 0;
   /** 主动离开：标记后不再自动重连 */
   private gone = false;
+  /** 托管：轮到自己时照电脑的思路自己走，不用手点（客人也支持，自己算自己答，照样发给房主） */
+  tut = false;
   readonly id = newId();
   hostCode = '';
 
@@ -153,13 +155,63 @@ export class Table {
     this.emit();
   }
 
+  /** 悔棋（只在单机练习里开放）：重放一边日志一边记下每步是谁走的，
+   *  截到「我最后一手之前」再重建对局。联机是锁步的，撤一步等于把别人的桌面也改了，
+   *  所以桌主/客人模式一律不给。 */
+  undo(): boolean {
+    const def = this.def;
+    const cfg = this.cfg;
+    const log = this.session ? this.session.log.slice() : [];
+    if (!def || !cfg || this.mode !== 'solo' || !log.length) return false;
+    const probe = new Session(def, cfg);
+    const seats: number[] = [];
+    for (const l of log) {
+      if (!probe.ask || probe.ask.qid !== l.qid) break;
+      seats.push(probe.ask.seat);
+      probe.answer(l.p);
+    }
+    let cut = -1;
+    for (let i = log.length - 1; i >= 0; i--)
+      if (seats[i] === this.mySeat) {
+        cut = i;
+        break;
+      }
+    if (cut < 0) return false;
+    this.session = Session.replay(def, cfg, log.slice(0, cut));
+    this.log = this.session.log.slice();
+    this.schedule();
+    this.emit();
+    return true;
+  }
+
+  /** 开关托管：开了立刻接着走，关了就还给自己 */
+  setTut(v: boolean) {
+    if (this.tut === v) return;
+    this.tut = v;
+    this.schedule();
+    this.emit();
+  }
+
   /** 房主/单机：电脑补位、断线托管、超时兜底 */
   private schedule() {
     clearTimeout(this.timer);
     const s = this.session;
     if (!s || s.over || !s.ask) return;
-    if (this.mode === 'guest') return;
+    if (this.mode === 'guest') {
+      // 托管中的客人：自己替自己走一步再报给房主（不托管就等玩家点）
+      if (this.tut && s.ask.seat === this.mySeat) {
+        this.deadline = Date.now() + AI_DELAY;
+        this.timer = setTimeout(() => this.tutStep(), AI_DELAY);
+      }
+      return;
+    }
     const a = s.ask;
+    // 托管：把自己的座位当电脑座，走完继续
+    if (this.mode !== 'local' && this.tut && a.seat === this.mySeat) {
+      this.deadline = Date.now() + AI_DELAY;
+      this.timer = setTimeout(() => this.autoStep(), AI_DELAY);
+      return;
+    }
     if (this.mode === 'local') {
       this.deadline = s.lastAt + TURN_MS;
       return;
@@ -177,6 +229,20 @@ export class Table {
     this.timer = setTimeout(() => this.autoStep(), wait);
   }
 
+  /** 托管替我走一步（客人模式也走这条：算完直接 answer，answer 会发给房主） */
+  private tutStep() {
+    const s = this.session;
+    if (!s || s.over || !s.ask || s.ask.seat !== this.mySeat) return;
+    const q = { t: s.ask.t, seat: s.ask.seat, d: s.ask.d };
+    let p: any;
+    try {
+      p = this.def!.ai(s.state, q);
+    } catch {
+      p = this.def!.auto(s.state, q);
+    }
+    this.answer(p);
+  }
+
   private autoStep() {
     const s = this.session;
     if (!s || s.over || !s.ask) return;
@@ -185,7 +251,8 @@ export class Table {
     const q = { t: a.t, seat: a.seat, d: a.d };
     let p: any;
     try {
-      p = st && !st.ai && !st.away ? this.def!.auto(s.state, q) : this.def!.ai(s.state, q);
+      const tut = this.tut && a.seat === this.mySeat;
+      p = st && !st.ai && !st.away && !tut ? this.def!.auto(s.state, q) : this.def!.ai(s.state, q);
     } catch {
       p = this.def!.auto(s.state, q);
     }

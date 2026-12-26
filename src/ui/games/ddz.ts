@@ -2,6 +2,7 @@ import { esc } from '../esc';
 import type { Ctx } from '../app';
 import { RANK_TXT, SUIT_TXT, beats, detect, genMoves, hintMoves } from '../../games/doudizhu/engine';
 import { sfxBomb, sfxChip, sfxLose, sfxPass, sfxPlay, sfxWin } from '../sfx';
+import { recordOnce, recText } from '../record';
 
 /* 界面照欢乐斗地主摆：自己在下、对手左右、底牌和倍数在顶、出过的牌摆在桌子中间，
    叫分 / 不出用气泡贴在头像边上。出牌规则和锁步同步都在引擎里，这里只管好看、好点。 */
@@ -142,6 +143,7 @@ const multBreak = (v: any) => {
   const chain = [
     `叫分 ${base}`,
     boom > 1 ? `炸弹 ×${boom}` : '',
+    (v.ming || []).some((x: number) => x) ? '明牌 ×2' : '',
     v.spring ? (lwinSpring(v) ? '春天 ×2' : '反春天 ×2') : '',
   ]
     .filter(Boolean)
@@ -151,7 +153,8 @@ const multBreak = (v: any) => {
 
 const lwinSpring = (v: any) => v.result && v.result.some((r: any) => r.seat === v.landlord && r.score > 0);
 const totalMult = (v: any) => {
-  const base = (v.mult ?? 1) * Math.pow(2, v.bombs || 0);
+  const mingOn = (v.ming || []).some((x: number) => x) ? 2 : 1;
+  const base = (v.mult ?? 1) * Math.pow(2, v.bombs || 0) * mingOn;
   if (v.phase === 'over') return v.finalMult ?? 1;
   const liDouble = v.dbl && v.landlord >= 0 && v.dbl[v.landlord] ? 2 : 1;
   const meDouble = v.dbl && v.dbl[v.mySeat] ? 2 : 1;
@@ -181,6 +184,8 @@ function seatHtml(c: Ctx, v: any, s: number, me: boolean) {
             : // 只剩一两张时下面那条红色提示已经写了张数，这里再写一遍就是同一个数字两行
               // 加倍标记单独成块：「×2 · 剩 25 张」整串在四人局窄列里会被折成「剩 25 / 张」
               `${v.dbl && v.dbl[s] ? '<i class="x2">×2</i>' : ''}${
+                v.ming && v.ming[s] ? '<i class="x2 ming">明牌</i>' : ''
+              }${
                 low ? '' : `<span class="left">剩 ${left} 张</span>`
               }`
       }</div>${low ? `<div class="warn">只剩 ${left} 张！</div>` : ''}
@@ -258,15 +263,18 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
       ? v.bottom.map((x: number) => cardHtml(x, v, 'mini')).join('')
       : '<i class="bk"></i><i class="bk"></i><i class="bk"></i>';
 
-  // 这一墩每家出的牌，贴着自己那侧摆（欢乐斗地主就是这样），一轮全过后收走
+  // 这一墩每家出的牌已经在桌心放大显示了，侧边只留一句「不出 / 要不起」，
+  // 免得同一手牌在屏幕上下各摆一遍、还要斜眼去找是谁出的
   const trick: { seat: number; cards: number[] }[] = v.trick || [];
   const zone = (seat: number, cls: string) => {
     if (seat < 0) return '';
     const t = trick.find((x) => x.seat === seat);
     if (!t) return `<div class="pz ${cls}"></div>`;
+    // 桌心已经放大摆着这一手了，侧边再写一遍牌型就是同一件事说两遍
+    if (v.last && v.last.seat === seat) return `<div class="pz ${cls}"></div>`;
+    const p = detect(t.cards.map((x: number) => v.rank[x]));
     return `<div class="pz ${cls}">
-      <div class="plabel">${esc(nameOf(c, seat))}</div>
-      <div class="pcards">${t.cards.map((x: number) => cardHtml(x, v, 'mini')).join('')}</div>
+      <div class="plabel">${esc(nameOf(c, seat))}${p ? ` · ${PAT_TXT[p.k] || ''}` : ''}</div>
     </div>`;
   };
   const zonesHtml = `<div class="pzones">
@@ -329,8 +337,10 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
         )
         .join('');
     } else if (ask.t === 'dbl') {
+      // 明牌：手牌亮给所有人看，整局倍数再 ×2，属于「赌一把」的选择，单独一个按钮
       actions = `
         <button class="btn" data-dbl="1">加倍</button>
+        <button class="btn ghost" data-dbl="2">加倍并明牌</button>
         <button class="btn ghost" data-dbl="0">不加倍</button>`;
     } else if (ask.t === 'play') {
       const free = ask.d.free;
@@ -388,6 +398,7 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
     <div class="ddz-top">
       <div class="bot"><span class="tagx">底牌</span><span class="botc">${botCards}</span></div>
       <div class="mult"><b>×${mult}</b><span>底分 ${v.mult ?? 1}${v.bombs ? ` · 炸弹 ${v.bombs}` : ''}</span></div>
+      <button class="cntbtn${c.table.tut ? ' on' : ''}" data-tut>${c.table.tut ? '托管中' : '托管'}</button>
       <button class="cntbtn${showCnt ? ' on' : ''}" data-counter>记牌</button>
     </div>
     ${showCnt ? `<div class="counter">${cntCells}<div class="cnote">数字＝除你手上之外，外面还剩几张</div></div>` : ''}
@@ -402,6 +413,20 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
       ${zonesHtml}
     </div>
     <div class="ddz-me">
+      ${
+        // 别人明牌就把他的牌亮出来（自己明牌本来就在手上，不用重复）
+        (v.shown || [])
+          .map((h: number[] | null, s: number) =>
+            s !== c.mySeat && h && h.length
+              ? `<div class="mingstrip"><span class="who">${esc(nameOf(c, s))} 明牌</span><div class="cards">${h
+                  .slice()
+                  .sort((a: number, b: number) => v.rank[a] - v.rank[b] || v.suit[a] - v.suit[b])
+                  .map((x: number) => cardHtml(x, v, 'mini'))
+                  .join('')}</div></div>`
+              : '',
+          )
+          .join('')
+      }
       ${seatHtml(c, v, c.mySeat, true)}
       ${selPat}
       ${
@@ -425,6 +450,8 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
       renderDdz(el, c);
     };
   });
+  const tb = el.querySelector('[data-tut]') as HTMLElement | null;
+  if (tb) tb.onclick = () => c.table.setTut(!c.table.tut);
   const cb = el.querySelector('[data-counter]') as HTMLElement | null;
   if (cb)
     cb.onclick = () => {
@@ -505,6 +532,10 @@ function overlay(el: HTMLElement, c: Ctx, v: any) {
   const lwin = v.winner === v.landlord;
   const spring = !!v.spring;
   const mine = v.result.find((r: any) => r.seat === c.mySeat);
+  // 战绩：一局只记一次，key 用这一局的种子
+  const seed = (c.table.session as any)?.cfg?.seed ?? 0;
+  const gid = c.def?.id || `ddz${v.seats}`;
+  const rec = mine ? recordOnce(gid, String(seed), mine.score > 0 ? 'w' : mine.score < 0 ? 'l' : 'd') : null;
   const canAgain = c.table.mode !== 'guest';
   const div = document.createElement('div');
   div.className = 'overlay';
@@ -534,6 +565,7 @@ function overlay(el: HTMLElement, c: Ctx, v: any) {
       v.dbl && v.dbl.some((x: number) => x) ? '<br>' + dblBreak(v, c) : ''
     }</div>
     <div class="orows">${rows}</div>
+    ${rec ? `<div class="recrow">${recText(rec)}</div>` : ''}
     ${canAgain ? '<button class="btn" data-again>再来一局</button>' : '<div class="sub">等房主开下一局</div>'}
     <div style="height:10px"></div>
     <button class="btn ghost sm" data-close>看牌面</button>
@@ -553,18 +585,23 @@ function overlay(el: HTMLElement, c: Ctx, v: any) {
 }
 
 /** 桌面中央：本轮有牌就摆牌，本轮收走了就把「上一手」淡显出来 */
+/** 桌心：当前压着的那一手放大摆在正中间（谁出的、什么牌型、几张），
+ *  旁边三家的牌区只留「不出/要不起」，同一手牌不必在屏上出现两遍。
+ *  以前桌心只在没人出牌时写俩字，中间一大块绒面空着，视野重心全跑到边上去了。 */
 function feltHtml(c: Ctx, v: any) {
-  const trick: any[] = v.trick || [];
-  if (!trick.length && v.prev && v.prev.cards && v.prev.cards.length) {
-    const nm = esc(c.table.seats[v.prev.seat]?.name || `座位${v.prev.seat}`);
-    const p = detect(v.prev.cards.map((x: number) => v.rank[x]));
-    return `<div class="felt"><div class="playzone idle prevplay">
-      <div class="plabel">上一手 · ${nm}${p ? ` · ${PAT_TXT[p.k] || ''}` : ''}</div>
-      <div class="pcards">${v.prev.cards.map((x: number) => cardHtml(x, v, 'mini')).join('')}</div>
+  const last = v.last;
+  if (last && last.cards && last.cards.length) {
+    const nm = last.seat === c.mySeat ? '你' : esc(c.table.seats[last.seat]?.name || `座位${last.seat}`);
+    const p = detect(last.cards.map((x: number) => v.rank[x]));
+    return `<div class="felt"><div class="playzone live">
+      <div class="plabel">${nm} 出的 · ${p ? PAT_TXT[p.k] || '牌' : '牌'}${
+        last.cards.length > 1 ? ` · ${last.cards.length} 张` : ''
+      }</div>
+      <div class="pcards zd">${last.cards.map((x: number) => cardHtml(x, v, 'zd')).join('')}</div>
     </div></div>`;
   }
   return `<div class="felt"><div class="playzone idle"><div class="plabel">${
-    v.phase === 'bid' ? '叫分抢地主' : trick.length ? '' : '新的一手'
+    v.phase === 'bid' ? '叫分抢地主' : v.phase === 'dbl' ? '选加倍' : '新的一手'
   }</div></div></div>`;
 }
 

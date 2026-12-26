@@ -20,9 +20,40 @@ import {
 } from '../../games/junqi/engine';
 import { rng } from '../../core/rng';
 import { clearOver, showOver } from './overbox';
+import { recordOnce, recText } from '../record';
 import { pseat } from './seat';
 
 let layout: { c: number; t: number }[] | null = null;
+
+/** 常用阵型存本机：记「第几列 + 从自己底线数第几排 + 子种」，
+ *  这样换座位（执红/执蓝）照样能用，不会上下颠倒。 */
+const SETUP_KEY = 'qipai.jq.setup.v1';
+type SavedP = { x: number; r: number; t: number };
+
+function loadSetup(): SavedP[] | null {
+  try {
+    const j = JSON.parse(localStorage.getItem(SETUP_KEY) || 'null');
+    if (!Array.isArray(j) || j.length !== 25) return null;
+    return j.filter((p: any) => typeof p.x === 'number' && typeof p.r === 'number' && typeof p.t === 'number');
+  } catch {
+    return null;
+  }
+}
+
+function saveSetup(lay: { c: number; t: number }[], seat: number) {
+  const out: SavedP[] = lay.map((p) => ({ x: cx(p.c), r: localRow(cy(p.c), seat), t: p.t }));
+  try {
+    localStorage.setItem(SETUP_KEY, JSON.stringify(out));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** 把存下的阵型映射回当前座位的真实格子 */
+function applySetup(saved: SavedP[], seat: number): { c: number; t: number }[] {
+  return saved.map((p) => ({ c: cell(p.x, seat === 0 ? 11 - p.r : p.r), t: p.t }));
+}
 let layFor = -1;
 let layQid = -1;
 let pick = -1;
@@ -165,7 +196,8 @@ export function renderJq(el: HTMLElement, c: Ctx) {
       layout = null;
     }
     if (!layout || layFor !== c.mySeat) {
-      layout = randomSetup(rng(Date.now() & 0xffff), c.mySeat);
+      const sv = loadSetup();
+      layout = sv ? applySetup(sv, c.mySeat) : randomSetup(rng(Date.now() & 0xffff), c.mySeat);
       layFor = c.mySeat;
       pick = -1;
     }
@@ -236,7 +268,11 @@ export function renderJq(el: HTMLElement, c: Ctx) {
     <div class="mine">
       <div class="tip">${tipText(c, v, ask, setup)}</div>
       ${deadHtml(c, v)}
-      ${setup ? '<div class="actions"><button class="btn ghost" data-shuffle>换一种布阵</button><button class="btn" data-ok>确认布阵</button></div>' : ''}
+      ${
+        setup
+          ? `<div class="actions"><button class="btn ghost sm" data-save>存为常用阵</button><button class="btn ghost" data-shuffle>换一种</button><button class="btn" data-ok>确认布阵</button></div>`
+          : ''
+      }
       ${v.log && v.log.length ? `<div class="logline">${esc(v.log[v.log.length - 1])}</div>` : ''}
     </div>
   </div>`;
@@ -286,7 +322,9 @@ export function renderJq(el: HTMLElement, c: Ctx) {
           : v.reason === '对方无子可动'
             ? (win ? '对方没有能走的子' : '你没有能走的子了')
             : esc(v.reason);
-    showOver('junqi', t, sub, c, rows);
+    const seed = (c.table.session as any)?.cfg?.seed ?? 0;
+    const rec = recordOnce(c.def?.id || 'junqi', String(seed), v.winner === 2 ? 'd' : v.winner === c.mySeat ? 'w' : 'l');
+    showOver('junqi', t, sub, c, rows, recText(rec), v.winner === c.mySeat);
     // 底部那颗按钮先于结算层画出来，挂完就把重复的撤掉
   } else clearOver('junqi');
   el.querySelectorAll('[data-cell]').forEach((n) => {
@@ -345,6 +383,12 @@ export function renderJq(el: HTMLElement, c: Ctx) {
       layout = randomSetup(rng((Date.now() ^ 0x5f37) & 0xffff), c.mySeat);
       pick = -1;
       renderJq(el, c);
+    };
+  const sv = el.querySelector('[data-save]') as HTMLElement | null;
+  if (sv)
+    sv.onclick = () => {
+      if (!layout) return;
+      c.toast(saveSetup(layout, c.mySeat) ? '阵型已存到本机，下次布阵自动用' : '存不下（浏览器不允许）');
     };
   const ok = el.querySelector('[data-ok]') as HTMLElement | null;
   if (ok)

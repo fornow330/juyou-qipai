@@ -11,6 +11,10 @@ export function showOver(
   sub: string,
   c: any,
   rows = '',
+  /** 这一局之后的历史战绩（「12 局 · 7 胜 3 负」），没有就不显示 */
+  rec = '',
+  /** 我赢了/和了：标题换金色，输了用白字，不用自己读文字判 */
+  win = false,
 ) {
   if (dismissed.has(key)) return;
   if (document.querySelector(`[data-over="${key}"]`)) return;
@@ -18,9 +22,10 @@ export function showOver(
   const div = document.createElement('div');
   div.className = 'overlay';
   div.dataset.over = key;
-  div.innerHTML = `<div class="card2">
+  div.innerHTML = `<div class="card2 ${win ? 'won' : 'lost'}">
     <h2>${title}</h2>
     <div class="sub">${sub}</div>
+    ${rec ? `<div class="recrow">${rec}</div>` : ''}
     ${rows ? `<div style="margin:10px 0">${rows}</div>` : ''}
     ${canAgain ? '<button class="btn" data-again>再来一局</button>' : '<div class="sub">等房主开下一局</div>'}
     <div style="height:10px"></div>
