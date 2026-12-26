@@ -298,6 +298,38 @@ export function genMoves(hand: number[], rank: number[]): Move[] {
   });
 }
 
+/* 出牌提示的排序：按「先正常牌、再拆炸弹的牌、再炸弹、最后王炸」分档，
+ *  同一档里从小到大。以前只按点数排，需要跟单张时炸弹（点数可能是 3）会排在最前面，
+ *  点一下提示就把炸弹甩出去了；两副牌里还会提示把四张同点拆成一张单牌走。 */
+export function hintMoves(hand: number[], rank: number[], need: Pat | null): Move[] {
+  let ms = genMoves(hand, rank);
+  if (need) ms = ms.filter((m) => beats(need, m.pat));
+  if (!ms.length) return ms;
+  const tot = new Map<number, number>();
+  for (const c of hand) {
+    const r = rank[c];
+    tot.set(r, (tot.get(r) || 0) + 1);
+  }
+  const tier = (m: Move) => {
+    if (m.pat.k === 'rocket') return 3;
+    if (m.pat.k === 'bomb') return 2;
+    const used = new Map<number, number>();
+    for (const c of m.cards) {
+      const r = rank[c];
+      used.set(r, (used.get(r) || 0) + 1);
+    }
+    for (const [r, k] of used) if ((tot.get(r) || 0) >= 4 && k < 4) return 1;
+    return 0;
+  };
+  // 能一把走完就先给这一手，别让玩家自己找
+  const fin = ms.filter((m) => m.cards.length === hand.length);
+  const pool = fin.length ? fin : ms;
+  return pool
+    .map((m) => ({ m, t: tier(m) }))
+    .sort((a, b) => a.t - b.t || a.m.pat.main - b.m.pat.main || a.m.pat.n - b.m.pat.n)
+    .map((x) => x.m);
+}
+
 /* ============ 一局 ============ */
 export interface DzState {
   decks: number;
@@ -345,7 +377,8 @@ function power(st: DzState, seat: number): number {
   }
   const c = new Map<number, number>();
   for (const r of hs) c.set(r, (c.get(r) || 0) + 1);
-  for (const v of c.values()) if (v === 4) p += 3;
+  // 两副牌里 5~8 张同点也是炸弹，判「牌硬」时不能只认正好 4 张
+  for (const v of c.values()) if (v >= 4) p += 3;
   return p;
 }
 

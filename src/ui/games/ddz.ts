@@ -1,6 +1,6 @@
 import { esc } from '../esc';
 import type { Ctx } from '../app';
-import { RANK_TXT, SUIT_TXT, beats, detect, genMoves } from '../../games/doudizhu/engine';
+import { RANK_TXT, SUIT_TXT, beats, detect, genMoves, hintMoves } from '../../games/doudizhu/engine';
 import { sfxBomb, sfxChip, sfxLose, sfxPass, sfxPlay, sfxWin } from '../sfx';
 
 /* 界面照欢乐斗地主摆：自己在下、对手左右、底牌和倍数在顶、出过的牌摆在桌子中间，
@@ -168,7 +168,9 @@ function seatHtml(c: Ctx, v: any, s: number, me: boolean) {
   const left = v.counts[s];
   const low = !me && v.phase === 'play' && left > 0 && left <= 2;
   return `<div class="seat ${me ? 'me' : ''} ${turn ? 'turn' : ''} ${isL ? 'lord' : ''}">
-    <div class="ava">${AVATAR[s % AVATAR.length]}${isL ? '<b class="crown">地主</b>' : ''}</div>
+    <div class="ava">${AVATAR[s % AVATAR.length]}${
+      v.landlord >= 0 ? (isL ? '<b class="crown">地主</b>' : '<b class="crown fm">农民</b>') : ''
+    }</div>
     <div class="who">
       <div class="nm">${esc(st?.name || '电脑')}${st?.away ? '<i class="away">断线</i>' : ''}</div>
       <div class="cnt">${
@@ -177,7 +179,10 @@ function seatHtml(c: Ctx, v: any, s: number, me: boolean) {
           : v.phase === 'dbl'
             ? '选加倍'
             : // 只剩一两张时下面那条红色提示已经写了张数，这里再写一遍就是同一个数字两行
-              `${v.dbl && v.dbl[s] ? (low ? '×2' : '×2 · ') : ''}${low ? '' : `剩 ${left} 张`}`
+              // 加倍标记单独成块：「×2 · 剩 25 张」整串在四人局窄列里会被折成「剩 25 / 张」
+              `${v.dbl && v.dbl[s] ? '<i class="x2">×2</i>' : ''}${
+                low ? '' : `<span class="left">剩 ${left} 张</span>`
+              }`
       }</div>${low ? `<div class="warn">只剩 ${left} 张！</div>` : ''}
       ${!me && v.phase !== 'bid' ? backHtml(left) : ''}
     </div>
@@ -450,10 +455,8 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
     hb.onclick = () => {
       const needPat = last ? detect(last.cards.map((x: number) => rankOf(v, x))) : null;
       const isFree = ask.d.free || (last && last.seat === c.mySeat);
-      let moves = genMoves(hand, v.rank);
-      if (!isFree) moves = moves.filter((m) => beats(needPat, m.pat));
+      const moves = hintMoves(hand, v.rank, isFree ? null : needPat);
       if (!moves.length) return c.toast('没有能压过的牌');
-      moves.sort((a, b) => a.pat.main - b.pat.main || a.pat.n - b.pat.n);
       sel = moves[hintAt++ % moves.length].cards;
       renderDdz(el, c);
     };

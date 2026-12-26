@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Session, type GameDef } from '../src/core/session';
-import { doudizhu3, doudizhu4, isSpring, detect, genMoves, beats } from '../src/games/doudizhu/engine';
+import { doudizhu3, doudizhu4, isSpring, detect, genMoves, beats, hintMoves } from '../src/games/doudizhu/engine';
 
 export function playAll(def: GameDef, cfg: { seed: number; seats: number; opts?: any }, guard = 5000) {
   const s = new Session(def, { seed: cfg.seed, seats: cfg.seats, opts: cfg.opts || {} });
@@ -224,5 +224,35 @@ describe('斗地主', () => {
       const tot = (s.state.result || []).reduce((a: number, x: any) => a + x.score, 0);
       expect(tot).toBe(0);
     }
+  });
+});
+
+describe('出牌提示', () => {
+  // 假牌堆：牌 id 直接等于点数，同点数的多张牌用同一个 id（genMoves/detect 只看点数值）
+  const rank = Array.from({ length: 18 }, (_, i) => i);
+  it('需要跟单张时不会先甩炸弹', () => {
+    const hand = [3, 3, 3, 3, 6, 9]; // 炸弹 3333 + 单 6 + 单 9
+    const ms = hintMoves(hand, rank, detect([5])!);
+    expect(ms.length).toBeGreaterThan(0);
+    expect(ms[0].pat.k).toBe('single');
+    expect(ms[0].pat.main).toBe(6);
+  });
+  it('不提示把炸弹拆开走单张', () => {
+    const hand = [3, 3, 3, 3, 6];
+    const ms = hintMoves(hand, rank, null);
+    expect(ms[0].pat.k).not.toBe('bomb');
+    expect(ms[0].pat.main).toBe(6);
+  });
+  it('能一把走完时先给走完的那一手', () => {
+    const hand = [7, 8, 9, 10, 11, 12, 13]; // 一条 7-K 顺子，正好一手走完
+    const ms = hintMoves(hand, rank, null);
+    expect(ms[0].cards.length).toBe(hand.length);
+    expect(ms[0].pat.k).toBe('straight');
+  });
+  it('只能靠炸弹才压得过时，提示照样给炸弹', () => {
+    const hand = [3, 3, 3, 3];
+    const ms = hintMoves(hand, rank, detect([15])!); // 上家出 2，只有炸弹能压
+    expect(ms.length).toBe(1);
+    expect(ms[0].pat.k).toBe('bomb');
   });
 });

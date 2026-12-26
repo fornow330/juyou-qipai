@@ -1158,8 +1158,24 @@ input.txt::placeholder {
   font-size: 10px;
   color: var(--muted);
   line-height: 1.25;
-  /* 允许折成两行：四人局右列只有一百出头，硬不换行就顶出屏幕 */
-  overflow-wrap: anywhere;
+  /* 允许折成两行：四人局右列只有一百出头，硬不换行就顶出屏幕。
+     但只能在「×2」和「剩 N 张」之间换行，不能把「剩 25 张」自己拆开。 */
+  overflow-wrap: normal;
+}
+.ddz .seat .cnt .x2 {
+  display: inline-block;
+  margin-right: 3px;
+  padding: 0 4px;
+  border-radius: 5px;
+  background: rgba(232, 197, 106, 0.16);
+  color: #f0dca4;
+  font-style: normal;
+  font-weight: 700;
+  font-size: 9px;
+}
+.ddz .seat .cnt .left {
+  display: inline-block;
+  white-space: nowrap;
 }
 .ddz .crown {
   position: absolute;
@@ -1172,6 +1188,12 @@ input.txt::placeholder {
   border-radius: 6px;
   padding: 0 4px;
   white-space: nowrap;
+}
+/* 农民的标记：同一桌的农民是队友，得一眼分得清自己人和地主 */
+.ddz .crown.fm {
+  background: #2f6b52;
+  color: #cdeedd;
+  box-shadow: inset 0 0 0 1px rgba(140, 220, 180, 0.35);
 }
 /* 叫分 / 不出 的气泡 */
 .ddz .bub {

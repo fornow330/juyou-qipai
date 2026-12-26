@@ -1,6 +1,6 @@
 {
   "name": "juyou-qipai",
-  "version": "0.7.15",
+  "version": "0.7.16",
   "description": "小羽棋牌：斗地主 / 四人斗地主 / 军棋 / 象棋 / 血流成河换三张，锁步联机",
   "main": "index.js",
   "scripts": {
