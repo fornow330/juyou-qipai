@@ -342,3 +342,21 @@ describe('超时托管', () => {
     expect(hit).toBe(true);
   });
 });
+
+describe('重连重放', () => {
+  it('用回答日志重放出来的局面与原来一致', () => {
+    // 断线重连靠的就是这一条：房主把 log 发过去，客人 replay 一遍要能对上，
+    // 否则重连回来的那个人看到的是另一局棋。
+    for (const [def, seats] of [[mahjong, 4]] as any[]) {
+      const s = new Session(def, { seed: 777, seats, opts: {} });
+      for (let i = 0; i < 40; i++) {
+        const a = (s as any).ask;
+        if (!a) break;
+        (s as any).answer(def.ai((s as any).state, a));
+      }
+      const r = Session.replay(def, { seed: 777, seats, opts: {} }, (s as any).log);
+      expect(r.ask ? r.ask.qid : -1).toBe((s as any).ask ? (s as any).ask.qid : -1);
+      expect(JSON.stringify(r.state)).toBe(JSON.stringify((s as any).state));
+    }
+  });
+});

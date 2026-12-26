@@ -43,6 +43,7 @@ type Msg =
   | { k: 'seats'; seats: Seat[] }
   | { k: 'go'; gameId: string; cfg: GameCfg; seats: Seat[] }
   | { k: 'ans'; qid: number; p: any }
+  | { k: 'sync'; gameId?: string; cfg: GameCfg; log: { qid: number; p: any }[] }
   | { k: 'chat'; seat: number; name: string; text: string; at: number }
   | { k: 'ping'; t: number }
   | { k: 'pong'; t: number }
@@ -316,7 +317,15 @@ export class Table {
         this.emit();
       } else if (m.k === 'ans') {
         const a = this.session?.ask;
-        if (!a || a.qid !== m.qid) return;
+        if (!a || a.qid !== m.qid) {
+          // 迟到的回答：这一手房主已经过了（多半是超时托管代打了），客人那边却已经把这张
+          // 答案套在自己那份局上，两份状态从此对不上，之后每一条 ans 都会因为 qid 不合被丢，
+          // 客人就永远卡在这一步。直接把整局日志发过去让他重放一遍。
+          if (this.session && this.cfg && this.def) {
+            c.send(JSON.stringify({ k: 'sync', gameId: this.def.id, cfg: this.cfg, log: this.log } as Msg));
+          }
+          return;
+        }
         // 只认这个连接自己座位上的回答，不然任何客人能替别人出牌
         let seat = -1;
         for (const [id, cc] of this.conns) if (cc === c) seat = this.seats.findIndex((x) => x.id === id);
@@ -462,6 +471,13 @@ export class Table {
         this.log = this.session!.log.slice();
         this.emit();
       }
+    } else if (m.k === 'sync') {
+      // 房主说我这一步没对上：按房主的日志把整局重放一遍，回到同一条线上
+      if (m.gameId && !this.def) this.def = defById(m.gameId) || this.def;
+      this.cfg = m.cfg;
+      if (this.def) this.session = Session.replay(this.def, m.cfg, m.log);
+      this.log = (m.log || []).slice();
+      this.emit();
     } else if (m.k === 'chat') {
       this.chat.push({ seat: m.seat, name: m.name, text: m.text, at: m.at });
       this.emit();

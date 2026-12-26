@@ -278,3 +278,17 @@ describe('超时托管', () => {
     expect(ans.length).toBe(0);
   });
 });
+
+describe('重连重放', () => {
+  it('斗地主用回答日志重放出来的局面与原来一致', () => {
+    const s = new Session(doudizhu3, { seed: 4242, seats: 3, opts: {} });
+    for (let i = 0; i < 40; i++) {
+      const a = (s as any).ask;
+      if (!a) break;
+      (s as any).answer(doudizhu3.ai((s as any).state, a));
+    }
+    const r = Session.replay(doudizhu3, { seed: 4242, seats: 3, opts: {} }, (s as any).log);
+    expect(r.ask ? r.ask.qid : -1).toBe((s as any).ask ? (s as any).ask.qid : -1);
+    expect(JSON.stringify(r.state)).toBe(JSON.stringify((s as any).state));
+  });
+});
