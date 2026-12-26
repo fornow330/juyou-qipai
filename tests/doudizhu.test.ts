@@ -292,3 +292,33 @@ describe('重连重放', () => {
     expect(JSON.stringify(r.state)).toBe(JSON.stringify((s as any).state));
   });
 });
+
+describe('超时托管', () => {
+  it('加倍那一问给的是 0/1，不是一手牌', () => {
+    // 托管的答案要交给「加倍 / 不加倍」判成 0，不能拿手牌数组去凑
+    const s = new Session(doudizhu3, { seed: 99, seats: 3, opts: {} });
+    for (let i = 0; i < 600 && s.ask; i++) {
+      const a = s.ask;
+      if (a.t === 'dbl') {
+        const v = doudizhu3.auto(s.state, { t: a.t, seat: a.seat, d: a.d });
+        expect(typeof v).toBe('number');
+        expect(v === 0 || v === 1).toBe(true);
+      }
+      s.answer(doudizhu3.ai(s.state, { t: a.t, seat: a.seat, d: a.d }));
+    }
+  });
+
+  it('全程托管能打到收局，不抛错也不卡死', () => {
+    for (const def of [doudizhu3, doudizhu4]) {
+      for (const seed of [1, 7, 42]) {
+        const s = new Session(def, { seed, seats: def.max, opts: {} });
+        let n = 0;
+        while (s.ask && n++ < 4000) {
+          const a = s.ask;
+          s.answer(def.auto(s.state, { t: a.t, seat: a.seat, d: a.d }));
+        }
+        expect(s.over).toBe(true);
+      }
+    }
+  });
+});

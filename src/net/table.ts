@@ -475,8 +475,10 @@ export class Table {
       // 房主说我这一步没对上：按房主的日志把整局重放一遍，回到同一条线上
       if (m.gameId && !this.def) this.def = defById(m.gameId) || this.def;
       this.cfg = m.cfg;
-      if (this.def) this.session = Session.replay(this.def, m.cfg, m.log);
+      // 必须先换成房主的日志再重放：拿自己那份旧日志重放，等于原地踏步，
+      // 重放出来的局面和日志条数对不上，下一步又得再 sync 一次
       this.log = (m.log || []).slice();
+      if (this.def) this.session = Session.replay(this.def, m.cfg, this.log);
       this.emit();
     } else if (m.k === 'chat') {
       this.chat.push({ seat: m.seat, name: m.name, text: m.text, at: m.at });

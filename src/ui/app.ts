@@ -308,6 +308,9 @@ export class App {
           this.off?.();
           this.off = null;
           this.table = null;
+          // 桌子本体也要收掉：只清 this.table 的话，它自己那套「断开 2.5 秒后重连」
+          // 还会在后台一直跑，人已经回首页了，它偷偷连上再 emit 也没人接
+          t.leave();
           this.toast(e?.message || '连接失败');
         } finally {
           this.busy = false;

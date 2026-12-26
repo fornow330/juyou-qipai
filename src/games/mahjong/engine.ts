@@ -708,6 +708,8 @@ export const mahjong: GameDef = {
       const q = t.find((x) => suitOf(x) === que);
       return { a: 'discard', t: q ?? t[0] };
     }
+    // 别人打出的牌能胡就胡：托管什么都不做是最亏的一步，白丢一手牌
+    if (a.t === 'claim') return a.d?.canHu ? { a: 'hu' } : { a: 'pass' };
     return { a: 'pass' };
   },
 };

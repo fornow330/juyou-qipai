@@ -360,3 +360,25 @@ describe('重连重放', () => {
     }
   });
 });
+
+describe('超时托管', () => {
+  it('能胡的牌被托管时也要胡，不能一路过', () => {
+    // 单看一局不一定碰上「别人打的牌正好能胡」，扫一批种子把这种情况凑够
+    let seen = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const s = new Session(mahjong, { seed, seats: 4, opts: {} });
+      let n = 0;
+      while (s.ask && n++ < 4000) {
+        const a = s.ask;
+        const p = mahjong.auto(s.state, { t: a.t, seat: a.seat, d: a.d });
+        if (a.t === 'claim' && a.d?.canHu) {
+          seen++;
+          expect(p && p.a).toBe('hu');
+        }
+        s.answer(p);
+      }
+      expect(s.over).toBe(true);
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+});

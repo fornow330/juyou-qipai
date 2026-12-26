@@ -741,7 +741,10 @@ function def(id: string, name: string, decks: number, seats: number, desc: strin
     view,
     ai: (st: DzState, a: Ask) =>
       a.t === 'bid' ? aiBid(st, a.seat) : a.t === 'dbl' ? aiDbl(st, a.seat) : aiPlay(st, a.seat),
-    auto: (st: DzState, a: Ask) => (a.t === 'bid' ? ((a.d?.high ?? 0) === 0 ? 1 : 0) : autoPlay(st, a.seat)),
+    // 加倍这一问的答案是 0/1，不是牌：以前漏了这一支，托管时把一手牌当答案交上去，
+    // 靠 Number(数组) 恰好算成 NaN 才没把整局带歪。写清楚。
+    auto: (st: DzState, a: Ask) =>
+      a.t === 'bid' ? ((a.d?.high ?? 0) === 0 ? 1 : 0) : a.t === 'dbl' ? 0 : autoPlay(st, a.seat),
   };
 }
 
