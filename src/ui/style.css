@@ -2445,6 +2445,9 @@ input.txt::placeholder {
 }
 .ddz .felt .playzone.live {
   justify-content: center;
+}
+/* 只有换了一手才弹一下：托管自动出牌时每帧重画，动画跟着重播会让牌一直是半透明的 */
+.ddz .felt .playzone.live.fresh .pcards {
   animation: pz-in 0.18s ease-out both;
 }
 .ddz .plabel {
@@ -2712,4 +2715,85 @@ input.txt::placeholder {
   box-shadow:
     0 0 0 2px var(--gold),
     0 0 10px rgba(232, 197, 106, 0.6);
+}
+
+/* ---------- 斗地主：对手上一手的小牌，压在侧边格里 ---------- */
+.ddz .pz .smallc {
+  display: flex;
+  justify-content: center;
+  max-width: 100%;
+  overflow: hidden;
+  padding-top: 2px;
+}
+.ddz .pz .smallc .card {
+  width: 17px;
+  height: 24px;
+  margin-left: -11px;
+  flex: none;
+}
+.ddz .pz .smallc .card:first-child {
+  margin-left: 0;
+}
+
+/* 听口后面那个小数字＝这张牌场上还剩几张（听得宽不宽，一眼比得出） */
+.mj .tingrow .tg i {
+  font-style: normal;
+  font-size: 9px;
+  margin-left: 1px;
+  padding: 0 2px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff3d0;
+}
+.mj .tingrow .tg i:empty {
+  display: none;
+}
+
+/* ---------- 象棋：被吃掉的子摊在棋盘下面 ---------- */
+.xq-eaten,
+.eaten {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 8px;
+  justify-content: center;
+  width: 100%;
+  margin: 2px 0 4px;
+}
+.eaten .who {
+  font-size: 10px;
+  color: var(--muted);
+}
+.eaten .row {
+  display: flex;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+.eaten .d {
+  font-style: normal;
+  font-size: 11px;
+  line-height: 1;
+  padding: 2px 3px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.22);
+  color: #f3e8cf;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.eaten .d.p0 {
+  color: #ff9f8f;
+}
+.eaten .d.p1 {
+  color: #c9d6e6;
+}
+
+/* 左右两列的座位在上排，气泡往上顶会盖住底牌，改成贴座位下沿 */
+.ddz-table .col .seat .bub {
+  top: auto;
+  bottom: -10px;
+}
+.ddz-table .col .seat .bub::after {
+  bottom: auto;
+  top: -4px;
+  border-top-color: transparent;
+  border-bottom-color: #fffdf5;
 }

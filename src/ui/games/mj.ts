@@ -172,17 +172,35 @@ export function renderMj(el: HTMLElement, c: Ctx) {
   /* 进张提示：轮到自己出牌时，把「打掉这张之后能听哪几张」算出来。
      血流成河一个人可能胡好几把，听牌是后面还能再胡的依据，比单纯看番值更实用。 */
   const tingMap = new Map<number, number[]>();
+  /** 场上已经露出来的张数：自己手牌 + 四家牌河 + 四家副露。
+   *  听口还剩几张比「听什么」更要紧——同一张被碰了三张，听着也是死听。 */
+  const seen = new Array(27).fill(0) as number[];
+  const leftOf = (t: number) => Math.max(0, 4 - seen[t]);
   if (myTurnQ && hand.length % 3 === 2 && v.missing[me] >= 0) {
+    for (const t of hand) seen[t]++;
+    for (const row of v.discards || []) for (const t of row) seen[t]++;
+    for (const ms of v.melds || [])
+      for (const m of ms) seen[m.tile] += m.t === 'peng' ? 3 : 4;
     const melds = v.melds[me] || [];
     const kinds = Array.from(new Set(hand[0] === undefined ? [] : hand));
+    const cand: { k: number; outs: number[]; left: number }[] = [];
     for (const k of kinds) {
       if (suitOf(k) === v.missing[me]) continue;
       // 打掉一张剩 3n+1 张，才是 tingOf 认的「听牌形」
       const h2 = hand.slice();
       h2.splice(h2.indexOf(k), 1);
-      const t = tingOf(h2, melds, v.missing[me]);
-      if (t.length) tingMap.set(k, t);
+      const outs = tingOf(h2, melds, v.missing[me]);
+      if (!outs.length) continue;
+      // 这张马上要打出去，就不能再算成「场上已见」——不然打 k 听 k 会少算一张
+      seen[k]--;
+      const left = outs.reduce((a, t) => a + leftOf(t), 0);
+      seen[k]++;
+      cand.push({ k, outs, left });
     }
+    // 听得多的排前面：实战里就是在比「哪张打完听口最宽」
+    cand
+      .sort((a, b) => b.left - a.left || a.outs.length - b.outs.length)
+      .forEach((x) => tingMap.set(x.k, x.outs));
   }
   const queNow = v.missing[me] >= 0 ? v.missing[me] : -1;
   // 手牌按牌面排序显示，但选择记的是原始下标，所以三张一样的牌能各选各的
@@ -254,8 +272,13 @@ export function renderMj(el: HTMLElement, c: Ctx) {
       ${
         tingMap.size
           ? `<div class="tingrow"><b>打这张能听</b>${Array.from(tingMap.entries())
-              .slice(0, 3)
-              .map(([k, l]) => `<span class="tg">打${tileName(k)} → 听 ${l.map((x) => tileName(x)).join(' ')}</span>`)
+              .slice(0, 4)
+              .map(
+                ([k, l]) =>
+                  `<span class="tg">打${tileName(k)} → 听 ${l
+                    .map((x) => `${tileName(x)}<i>剩${leftOf(x)}</i>`)
+                    .join(' ')}</span>`,
+              )
               .join('')}</div>`
           : '<span class="logline">点一张牌打出去</span>'
       }`;

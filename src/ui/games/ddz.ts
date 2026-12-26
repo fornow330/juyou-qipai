@@ -17,6 +17,9 @@ let lastQid = -1;
 let lastSession: any = null;
 /** 玩家点「看牌面」关掉结算层后，本局别再自己弹回来 */
 let shownOver = false;
+/** 桌心那一手：只有真的换手才播入场动画。
+ *  托管时每 700ms 重画一次，动画跟着重播，牌永远是半透明的——看起来像坏了 */
+let feltKey = '';
 /** 上帧的响声状态：靠它比对出「谁刚出牌 / 刚过牌 / 刚叫分 / 刚炸弹 / 刚收局」 */
 let sfxPrev = { sess: null as any, qid: -1, trick: '', acts: '', bombs: 0, phase: '', done: false };
 
@@ -200,6 +203,7 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
   const ask = c.ask;
   const sess = (c.table as any).session;
   if (sess !== lastSession) {
+    feltKey = '';
     // 新的一局：把上一局的选牌、提示游标、结算层状态全清掉
     lastSession = sess;
     sel = [];
@@ -273,8 +277,15 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
     // 桌心已经放大摆着这一手了，侧边再写一遍牌型就是同一件事说两遍
     if (v.last && v.last.seat === seat) return `<div class="pz ${cls}"></div>`;
     const p = detect(t.cards.map((x: number) => v.rank[x]));
+    // 别人之前几手：给一排小牌，能看出他到底打了什么，不然「顺子」两个字等于没说
+    const small = t.cards
+      .slice()
+      .sort((a: number, b: number) => v.rank[a] - v.rank[b] || v.suit[a] - v.suit[b])
+      .map((x: number) => cardHtml(x, v, 'mini'))
+      .join('');
     return `<div class="pz ${cls}">
       <div class="plabel">${esc(nameOf(c, seat))}${p ? ` · ${PAT_TXT[p.k] || ''}` : ''}</div>
+      <div class="smallc">${small}</div>
     </div>`;
   };
   const zonesHtml = `<div class="pzones">
@@ -398,7 +409,12 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
     <div class="ddz-top">
       <div class="bot"><span class="tagx">底牌</span><span class="botc">${botCards}</span></div>
       <div class="mult"><b>×${mult}</b><span>底分 ${v.mult ?? 1}${v.bombs ? ` · 炸弹 ${v.bombs}` : ''}</span></div>
-      <button class="cntbtn${c.table.tut ? ' on' : ''}" data-tut>${c.table.tut ? '托管中' : '托管'}</button>
+      ${
+        // 同机轮流是几个人轮着一台手机，托管替谁打都说不清，这个模式不给
+        c.table.mode === 'local'
+          ? ''
+          : `<button class="cntbtn${c.table.tut ? ' on' : ''}" data-tut>${c.table.tut ? '托管中' : '托管'}</button>`
+      }
       <button class="cntbtn${showCnt ? ' on' : ''}" data-counter>记牌</button>
     </div>
     ${showCnt ? `<div class="counter">${cntCells}<div class="cnote">数字＝除你手上之外，外面还剩几张</div></div>` : ''}
@@ -590,10 +606,16 @@ function overlay(el: HTMLElement, c: Ctx, v: any) {
  *  以前桌心只在没人出牌时写俩字，中间一大块绒面空着，视野重心全跑到边上去了。 */
 function feltHtml(c: Ctx, v: any) {
   const last = v.last;
+  const k =
+    last && last.cards && last.cards.length
+      ? `${last.seat}:${last.cards.slice().sort((a: number, b: number) => a - b).join(',')}`
+      : 'idle';
+  const fresh = k !== feltKey;
+  feltKey = k;
   if (last && last.cards && last.cards.length) {
     const nm = last.seat === c.mySeat ? '你' : esc(c.table.seats[last.seat]?.name || `座位${last.seat}`);
     const p = detect(last.cards.map((x: number) => v.rank[x]));
-    return `<div class="felt"><div class="playzone live">
+    return `<div class="felt"><div class="playzone live${fresh ? ' fresh' : ''}">
       <div class="plabel">${nm} 出的 · ${p ? PAT_TXT[p.k] || '牌' : '牌'}${
         last.cards.length > 1 ? ` · ${last.cards.length} 张` : ''
       }</div>

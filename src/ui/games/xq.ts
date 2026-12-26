@@ -4,7 +4,7 @@ import { sfxCapture, sfxClack, sfxLose, sfxStep, sfxWin } from '../sfx';
 import { clearOver, showOver } from './overbox';
 import { recordOnce, recText } from '../record';
 import { pseat } from './seat';
-import { PIECE_TXT, colorOf, idx, legalMoves, typeOf } from '../../games/xiangqi/engine';
+import { PIECE_TXT, START, colorOf, idx, legalMoves, typeOf } from '../../games/xiangqi/engine';
 
 let xsel = -1;
 let lastQid = -1;
@@ -145,6 +145,7 @@ export function renderXq(el: HTMLElement, c: Ctx) {
             : `<div class="checkbar">${esc(oppName)} 被将军</div>`
           : ''
       }
+      ${eatenHtml(c, v)}
       <div class="tip">${v.phase === 'over' ? (v.winner === 2 ? `和棋：${v.reason}` : `${v.winner === c.mySeat ? '你赢了' : '你输了'}（${v.reason}）`) : myTurn ? `你执${sideTxt(c.mySeat)}，该你走` : `等 ${esc(c.table.seats[ask?.seat ?? -1]?.name || '')} 走棋…`}</div>
       ${notesHtml(v)}
       <div class="actions">
@@ -207,6 +208,36 @@ export function renderXq(el: HTMLElement, c: Ctx) {
   const again = el.querySelector('[data-again]') as HTMLElement | null;
   if (again)
     again.onclick = () => c.table.restart({ seed: (Date.now() % 100000) + 3, seats: 2, opts: {} });
+}
+
+const ORDER: Record<number, number> = { 5: 0, 4: 1, 6: 2, 3: 3, 2: 4, 1: 5, 7: 6 };
+
+/** 被吃掉的子：起始局面减当前局面，红黑各一排。
+ *  棋盘上下本来就有留白，正好放这个——一盘棋打到中盘，谁还剩什么一目了然。 */
+function eatenHtml(c: Ctx, v: any) {
+  const board: number[] = v.board || [];
+  const startCnt = new Map<number, number>();
+  const nowCnt = new Map<number, number>();
+  for (const p of START) if (p) startCnt.set(p, (startCnt.get(p) || 0) + 1);
+  for (const p of board) if (p) nowCnt.set(p, (nowCnt.get(p) || 0) + 1);
+  const dead: number[] = [];
+  for (const [p, n] of startCnt) {
+    const d = n - (nowCnt.get(p) || 0);
+    for (let i = 0; i < d; i++) dead.push(p);
+  }
+  if (!dead.length) return '';
+  const pick = (col: number) =>
+    dead
+      .filter((p) => colorOf(p) === col)
+      .sort((a, b) => (ORDER[typeOf(a)] ?? 9) - (ORDER[typeOf(b)] ?? 9))
+      .map((p) => `<i class="d p${col}">${PIECE_TXT[typeOf(p)]?.[col] || '?'}</i>`)
+      .join('');
+  const mine = pick(c.mySeat);
+  const foe = pick(1 - c.mySeat);
+  return `<div class="eaten">
+    ${mine ? `<span class="who">你失</span><span class="row">${mine}</span>` : ''}
+    ${foe ? `<span class="who">对方失</span><span class="row">${foe}</span>` : ''}
+  </div>`;
 }
 
 /** 棋谱：按回合两两排列，红左黑右，最新一步高亮。象棋不带记谱等于走完就忘。 */

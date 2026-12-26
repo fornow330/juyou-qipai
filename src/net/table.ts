@@ -530,12 +530,16 @@ export class Table {
       this.seats = m.seats;
       if (this.def) this.session = new Session(this.def, m.cfg);
       this.log = [];
+      this.schedule(); // 开了托管的客人在新局第一步就该自己动，别干等房主 40 秒
       this.emit();
     } else if (m.k === 'ans') {
       const a = this.session?.ask;
       if (a && a.qid === m.qid) {
         this.session!.answer(m.p);
         this.log = this.session!.log.slice();
+        // 别人这一手落定后可能就轮到自己了：托管要靠这里重新排一次，
+        // 否则客人的托管只有在自己答完那一瞬才会被激活一次
+        this.schedule();
         this.emit();
       }
     } else if (m.k === 'sync') {
@@ -546,6 +550,7 @@ export class Table {
       // 重放出来的局面和日志条数对不上，下一步又得再 sync 一次
       this.log = (m.log || []).slice();
       if (this.def) this.session = Session.replay(this.def, m.cfg, this.log);
+      this.schedule();
       this.emit();
     } else if (m.k === 'chat') {
       this.chat.push({ seat: m.seat, name: m.name, text: m.text, at: m.at });
