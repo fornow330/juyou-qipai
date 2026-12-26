@@ -256,3 +256,25 @@ describe('出牌提示', () => {
     expect(ms[0].pat.k).toBe('bomb');
   });
 });
+
+describe('超时托管', () => {
+  // 假牌堆：牌 id 直接等于点数，同点数的多张牌用同一个 id
+  const rank = Array.from({ length: 18 }, (_, i) => i);
+  const mkSt = (hand: number[], last: any = null) => ({ hand: [hand, [], []], rank, last } as any);
+  it('手里正好一手牌时托管直接出完', () => {
+    // 一条 7-K 顺子，正好打完
+    const st = mkSt([7, 8, 9, 10, 11, 12, 13]);
+    const ans: any = doudizhu3.auto(st, { t: 'play', seat: 0, d: { free: true } } as any);
+    expect(ans.length).toBe(7);
+  });
+  it('托管能压过上一手时也要一次出完', () => {
+    const st = mkSt([8, 9, 10, 11, 12], { seat: 1, cards: [3, 4, 5, 6, 7], pat: detect([3, 4, 5, 6, 7]) });
+    const ans: any = doudizhu3.auto(st, { t: 'play', seat: 0, d: { free: false } } as any);
+    expect(ans.length).toBe(5);
+  });
+  it('压不过上一手时托管仍然不出', () => {
+    const st = mkSt([8, 9, 10, 11, 12], { seat: 1, cards: [15], pat: detect([15]) });
+    const ans: any = doudizhu3.auto(st, { t: 'play', seat: 0, d: { free: false } } as any);
+    expect(ans.length).toBe(0);
+  });
+});

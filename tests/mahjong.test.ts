@@ -318,3 +318,27 @@ describe('收局查花猪 / 查大叫', () => {
     expect(best.n).toBeGreaterThan(1);
   }, 60000);
 });
+
+describe('超时托管', () => {
+  it('托管时能自摸就胡，不把胡牌打掉', () => {
+    // 造一个已经自摸的局面：直接调 def.auto，看它给的是「胡」
+    const s = new Session(mahjong, { seed: 31415, seats: 4, opts: {} });
+    // 跑到某家能胡的一刻（最多跑一局）
+    let hit = false;
+    for (let i = 0; i < 20000 && !hit; i++) {
+      const a = (s as any).ask;
+      if (!a) {
+        if ((s as any).state.phase === 'over') break;
+        continue;
+      }
+      if (a.t === 'turn' && a.d && a.d.canHu) {
+        const ans: any = mahjong.auto((s as any).state, a);
+        expect(ans.a).toBe('hu');
+        hit = true;
+        break;
+      }
+      (s as any).answer(mahjong.ai((s as any).state, a));
+    }
+    expect(hit).toBe(true);
+  });
+});

@@ -701,6 +701,8 @@ export const mahjong: GameDef = {
     if (a.t === 'swap') return aiSwap(st, a.seat);
     if (a.t === 'que') return aiQue(st, a.seat);
     if (a.t === 'turn') {
+      // 托管也要胡：能自摸的牌被超时直接打掉，等于白送一手胡牌
+      if (a.d?.canHu) return { a: 'hu' };
       const t = st.hands[a.seat];
       const que = st.missing[a.seat];
       const q = t.find((x) => suitOf(x) === que);

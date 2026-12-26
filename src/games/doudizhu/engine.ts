@@ -434,6 +434,12 @@ function autoPlay(st: DzState, seat: number): number[] {
   const hand = st.hand[seat];
   if (!hand.length) return []; // 手里已经没牌：绝不能造出 undefined 的「牌」，那会把整局卡死
   const last = st.last && st.last.seat !== seat ? st.last : null;
+  // 托管也得看能不能一把走完：手里正好是一手合法牌就直接出完，
+  // 否则超时托管会一直「不出」，眼看好牌烂在手里输掉
+  const fin = genMoves(hand, st.rank).find(
+    (m) => m.cards.length === hand.length && (!last || beats(last.pat, m.pat)),
+  );
+  if (fin) return fin.cards;
   if (!last) {
     // 出最小的单张
     let best = hand[0];
