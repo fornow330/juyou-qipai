@@ -384,11 +384,16 @@ function power(st: DzState, seat: number): number {
   return p;
 }
 
-/** 加不加倍：牌硬就加倍，地主还要看自己抢了几分 */
+/** 加不加倍：牌硬就加倍，地主还要看自己抢了几分。
+ *  阈值必须按「每张平均牌力」算：四人斗地主农民 25 张、地主 33 张，
+ *  用绝对值比，两副牌天然就过线，实测三家电脑 90% 都点加倍，倍数直接虚高。 */
 function aiDbl(st: DzState, seat: number): number {
-  const p = power(st, seat);
-  if (seat === st.landlord) return p >= 9 || st.bid >= 3 ? 1 : 0;
-  return p >= 7 ? 1 : 0;
+  const n = st.hand[seat].length || 1;
+  const per = power(st, seat) / n;
+  // 一副牌 17 张时 7/17 就是原来那个 7 分线；两副牌 25 张牌更硬，阈值单独一档
+  const th = st.hand.length >= 4 ? 0.5 : 7 / 17;
+  if (seat === st.landlord) return per >= th + 0.03 || st.bid >= 3 ? 1 : 0;
+  return per >= th ? 1 : 0;
 }
 
 function aiBid(st: DzState, seat: number): number {
