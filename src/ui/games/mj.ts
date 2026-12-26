@@ -186,14 +186,16 @@ export function renderMj(el: HTMLElement, c: Ctx) {
       .join('');
   } else if (myTurnQ) {
     const canHu = ask.d?.canHu;
+    // 血流成河：胡过的牌手还能摸、打、再胡，但不能碰杠了，杠按钮不该再给
+    const huDone = (v.huN?.[me] || 0) > 0;
     const gangList: number[] = [];
     const cnt: Record<number, number> = {};
     for (const t of hand) cnt[t] = (cnt[t] || 0) + 1;
     // 牌墙空了不能杠（杠要补一张），按钮也别给
     for (const t of Object.keys(cnt))
-      if (cnt[+t] === 4 && v.wall > 0 && Math.floor(+t / 9) !== v.missing[me]) gangList.push(+t);
+      if (!huDone && cnt[+t] === 4 && v.wall > 0 && Math.floor(+t / 9) !== v.missing[me]) gangList.push(+t);
     // 补杠：碰过的牌手里还有一张
-    const buList = (v.melds[me] || [])
+    const buList = (huDone ? [] : v.melds[me] || [])
       .filter((m: any) => m.t === 'peng' && cnt[m.tile] >= 1 && v.wall > 0)
       .map((m: any) => m.tile);
     actions = `
@@ -215,7 +217,9 @@ export function renderMj(el: HTMLElement, c: Ctx) {
     actions = '<button class="btn" data-again>再来一局</button>';
   }
 
-  const tip = !ask
+  const tip = v.phase === 'over'
+    ? '本局结束'
+    : !ask
     ? '等待…'
     : swapQ
       ? `换三张（换给${DIR_TXT[v.dir] ?? '下家'}）：选 3 张同一花色（已选 ${sel.length}/3${sel.length ? '：' + sel.map((i) => tileName(hand[i])).join(' ') : ''}）`

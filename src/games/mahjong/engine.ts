@@ -407,7 +407,8 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
         continue;
       }
       // 杠要从牌墙补一张；牌墙空了就不能杠，否则手牌会凭空少一张
-      const wallOk = st.wall.length > 0;
+      // 胡过的牌手也不能再杠（血流成河：胡了只能摸、打、再胡）
+      const wallOk = st.wall.length > 0 && !(st.wins || []).some((w) => w.seat === cur);
       if ((act === 'gang' || act === 'bugang') && typeof ans.t === 'number' && wallOk) {
         const t = ans.t;
         const cnt = hand.filter((x) => x === t).length;
@@ -486,9 +487,11 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
         const s = (cur + k) % 4;
         const h = st.hands[s];
         const hu = canHu(h, st.melds[s], st.missing[s], tile);
+        // 血流成河：胡过的牌手还能继续摸打、还能再胡，但不能再碰、不能再杠
+        const done = (st.wins || []).some((w) => w.seat === s);
         const same = h.filter((x) => x === tile).length;
-        const peng = same >= 2 && suitOf(tile) !== st.missing[s];
-        const gang = same >= 3 && suitOf(tile) !== st.missing[s] && st.wall.length > 0;
+        const peng = !done && same >= 2 && suitOf(tile) !== st.missing[s];
+        const gang = !done && same >= 3 && suitOf(tile) !== st.missing[s] && st.wall.length > 0;
         if (hu || peng) cands.push({ seat: s, canHu: hu, canPeng: peng, canGang: gang });
       }
       let done = false;
@@ -596,8 +599,11 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
  *  两家都听的按各自最大番分别赔，谁都不漏。 */
 export function endPenalties(st: MjState, log: (s: string) => void = () => {}) {
   const seats = [0, 1, 2, 3];
-  const queLeft = seats.map((s) => st.hands[s].filter((t) => suitOf(t) === st.missing[s]).length);
-  const ting = seats.map((s) => (queLeft[s] ? [] : tingOf(st.hands[s], st.melds[s], st.missing[s])));
+  // 胡过的牌手不参与查花猪、查大叫：他已经落袋，后面摸牌打牌都是白送的，
+  // 再按手牌判他「没听牌」去赔分，等于胡了还要挨罚。
+  const done = seats.map((s) => (st.wins || []).some((w) => w.seat === s));
+  const queLeft = seats.map((s) => (done[s] ? 0 : st.hands[s].filter((t) => suitOf(t) === st.missing[s]).length));
+  const ting = seats.map((s) => (done[s] || queLeft[s] ? [] : tingOf(st.hands[s], st.melds[s], st.missing[s])));
   const move = (from: number, to: number, pts: number, why: string) => {
     st.scores[from] -= pts;
     st.scores[to] += pts;
@@ -605,12 +611,12 @@ export function endPenalties(st: MjState, log: (s: string) => void = () => {}) {
     st.ledger.push({ seat: to, d: pts, why: `${from + 1}号${why}` });
   };
   for (const s of seats) {
-    if (!queLeft[s]) continue;
+    if (done[s] || !queLeft[s]) continue;
     for (const o of seats) if (o !== s) move(s, o, 16, '花猪');
     log(`${s + 1} 号花猪（还留着 ${queLeft[s]} 张缺门牌），赔三家各 16 分`);
   }
   for (const s of seats) {
-    if (queLeft[s] || ting[s].length) continue;
+    if (done[s] || queLeft[s] || ting[s].length) continue;
     for (const o of seats) {
       if (o === s || !ting[o].length) continue;
       const pts = Math.max(

@@ -285,4 +285,36 @@ describe('收局查花猪 / 查大叫', () => {
     expect(st.scores.reduce((a: number, b: number) => a + b, 0)).toBe(0);
     expect(st.ledger.some((l: any) => String(l.why).includes('未听牌'))).toBe(true);
   });
+  it('胡过的人不参与查花猪、查大叫', () => {
+    // 0 号已经胡过了，手里还留着缺门牌；旧版会按花猪罚他赔三家各 16 分
+    const st: any = mk(
+      [
+        [0, 0, 0, 9, 10, 11, 12, 13, 14, 15, 16, 18, 19],
+        [9, 10, 11, 12, 13, 14, 15, 16, 18, 19, 21, 22, 24],
+        [9, 10, 11, 12, 13, 14, 15, 16, 18, 19, 21, 22, 24],
+        [9, 10, 11, 12, 13, 14, 15, 16, 18, 19, 21, 22, 24],
+      ],
+      [0, 0, 0, 0],
+    );
+    st.wins = [{ seat: 0, from: -1, fan: 1, points: 2, names: ['自摸'], tiles: [], items: [] }];
+    endPenalties(st);
+    expect(st.scores[0]).toBe(0);
+    expect(st.scores.reduce((a: number, b: number) => a + b, 0)).toBe(0);
+    expect(st.ledger.some((l: any) => String(l.why).includes('花猪'))).toBe(false);
+  });
+  it('血流成河：一家可以胡很多次，胡牌后还能接着打', () => {
+    let best: any = null;
+    for (let g = 1; g <= 40 && !best; g++) {
+      const s = new Session(mahjong, { seed: 4000 + g * 23, seats: 4, opts: {} });
+      let n = 0;
+      while (s.ask && n++ < 6000) s.answer(mahjong.ai(s.state, s.ask));
+      const st: any = s.state;
+      const cnt: Record<number, number> = {};
+      st.wins.forEach((w: any) => { cnt[w.seat] = (cnt[w.seat] || 0) + 1; });
+      const hit = Object.entries(cnt).find(([, v]) => v > 1);
+      if (hit) best = { seat: +hit[0], n: hit[1], wins: st.wins.length };
+    }
+    expect(best).not.toBeNull();
+    expect(best.n).toBeGreaterThan(1);
+  }, 60000);
 });
