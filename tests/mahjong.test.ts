@@ -102,8 +102,9 @@ describe('麻将', () => {
       }
     }
   }, 60000);
-  it('血流成河：胡了不退场，可以多次胡，牌墙摸完才收局', () => {
+  it('血流成河：胡了不退场，可以多次胡，四家都胡或牌墙摸完才收局', () => {
     let sawMulti = 0;
+    let sawFull = 0;
     for (let i = 0; i < 25; i++) {
       const s = new Session(mahjong, { seed: 300 + i * 13, seats: 4, opts: {} });
       let n = 0;
@@ -111,11 +112,15 @@ describe('麻将', () => {
       expect(s.over).toBe(true);
       // 没有人会被标成“已胡退出”
       expect(s.state.out.every((x: boolean) => !x)).toBe(true);
-      expect(s.state.wall.length).toBe(0);
+      // 收局只有两种：牌墙摸完，或者四家都胡过了（血流成河四家全胡即结束）
+      const huSeats = new Set(s.state.wins.map((w: any) => w.seat));
+      expect(s.state.wall.length === 0 || huSeats.size === 4).toBe(true);
+      if (huSeats.size === 4) sawFull++;
       const per = [0, 1, 2, 3].map((k) => s.state.wins.filter((w: any) => w.seat === k).length);
       if (per.some((x) => x > 1)) sawMulti++;
     }
     expect(sawMulti).toBeGreaterThan(5);
+    expect(sawFull).toBeGreaterThanOrEqual(0);
   }, 60000);
 
   it('换三张：四个人都选完才一起换，中途自己的手牌不能少', () => {

@@ -7,6 +7,9 @@ import { pseat } from './seat';
 import { PIECE_TXT, START, colorOf, idx, legalMoves, typeOf } from '../../games/xiangqi/engine';
 
 let xsel = -1;
+/** 棋谱是否摊开：默认摊开（象棋不带记谱等于走完就忘），但收起后必须记得住，
+ *  否则每走一步重绘又自己弹回来，那个「▾」点了跟没点一样 */
+let notesOpen = true;
 let lastQid = -1;
 /** 上一帧渲染的是哪一局：重开一局 Session 会换新对象，借此清掉已选中的棋子 */
 let lastSession: any = null;
@@ -176,7 +179,12 @@ export function renderXq(el: HTMLElement, c: Ctx) {
     // 底部那颗按钮先于结算层画出来，挂完就把重复的撤掉
   } else clearOver('xiangqi');
   const nh = el.querySelector('[data-notes]') as HTMLElement | null;
-  if (nh) nh.onclick = () => nh.parentElement?.classList.toggle('open');
+  if (nh)
+    nh.onclick = () => {
+      notesOpen = !notesOpen;
+      nh.parentElement?.classList.toggle('open', notesOpen);
+      nh.innerHTML = nh.innerHTML.replace(/[▾▸]/, notesOpen ? '▾' : '▸');
+    };
   el.querySelectorAll('[data-cell]').forEach((n) => {
     const cell = Number((n as HTMLElement).dataset.cell);
     (n as HTMLElement).onclick = () => {
@@ -256,6 +264,8 @@ function notesHtml(v: any) {
         `<span class="nblk${last && b ? ' cur' : ''}">${b ? esc(b.txt) : ''}</span></div>`,
     );
   }
-  return `<div class="notes"><div class="nhead" data-notes>棋谱 <b>${notes.length}</b> 手 ▾</div><div class="nlist">${rows.join('')}</div></div>`;
+  return `<div class="notes${notesOpen ? ' open' : ''}"><div class="nhead" data-notes>棋谱 <b>${notes.length}</b> 手 ${
+    notesOpen ? '▾' : '▸'
+  }</div><div class="nlist">${rows.join('')}</div></div>`;
 }
 

@@ -380,6 +380,9 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
     let cur = st.dealer;
     let claimed = true;
     while (st.wall.length > 0) {
+      // 血流成河：四家都胡过就收局——再摸下去没人能接炮，只剩空打牌墙。
+      // 用座位去重，因为同一家可以胡好几把（血流的核心就是能连胡）
+      if (new Set((st.wins || []).map((w) => w.seat)).size >= 4) break;
       if (!claimed) {
         const t = st.wall.pop()!;
         st.lastDiscard = null;
@@ -548,10 +551,15 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
       cur = nextActive(st, cur);
       claimed = false;
     }
-    // 牌墙摸完，先按四川规矩查花猪、查大叫，再收局；胡过的人按每次胡牌分别算过分
+    // 牌墙摸完（或四家全胡提前收），先按四川规矩查花猪、查大叫，再收局；胡过的人按每次胡牌分别算过分
     endPenalties(st, log);
     st.phase = 'over';
-    yield say({ ev: 'over', winner: -1, reason: st.wins.length ? '牌摸完了，结算' : '牌摸完了，流局' });
+    const early = st.wall.length > 0;
+    yield say({
+      ev: 'over',
+      winner: -1,
+      reason: !st.wins.length ? '牌摸完了，流局' : early ? '四家都胡了，结算' : '牌摸完了，结算',
+    });
     return;
   }
 

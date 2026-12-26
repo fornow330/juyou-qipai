@@ -57,6 +57,8 @@ function applySetup(saved: SavedP[], seat: number): { c: number; t: number }[] {
 let layFor = -1;
 let layQid = -1;
 let pick = -1;
+/** 阵亡面板是否摊开：每走一步都会重绘，状态存在这里才不会一直自己收起来 */
+let deadOpen = false;
 let sel = -1;
 /** 上一手已经闪过的落点：同一手不因为重渲染反复闪 */
 let hitKey = '';
@@ -280,7 +282,11 @@ export function renderJq(el: HTMLElement, c: Ctx) {
   fitBoard(el);
 
   const dl = el.querySelector('[data-dead]') as HTMLElement | null;
-  if (dl) dl.onclick = () => { (dl.nextElementSibling as HTMLElement | null)?.classList.toggle('open'); };
+  if (dl)
+    dl.onclick = () => {
+      deadOpen = !deadOpen;
+      (dl.nextElementSibling as HTMLElement | null)?.classList.toggle('open', deadOpen);
+    };
 
   // 吃子 / 阵亡 / 炸弹同归 / 夺旗：落点红圈荡一下，让交战有反馈
   {
@@ -473,7 +479,7 @@ function deadHtml(c: Ctx, v: any) {
   const foeOpen = open.filter((x) => x.o !== me);
   return `<div class="deadbar">
     <button class="dbtn" data-dead>阵亡 · 我 ${mine.length} · 敌 ${foe.length}</button>
-    <div class="dlist">
+    <div class="dlist${deadOpen ? ' open' : ''}">
       <div class="drow"><span class="dwho">我</span>${mine.map((d) => chip(d)).join('') || '<span class="dsub">无</span>'}</div>
       <div class="drow"><span class="dwho">敌</span>${foe.map((d) => chip(d)).join('') || '<span class="dsub">无</span>'}</div>
       <div class="drow"><span class="dwho">在</span>${myOpen.map((d) => chip(d)).join('') || '<span class="dsub">无</span>'}</div>

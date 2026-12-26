@@ -2507,11 +2507,7 @@ input.txt::placeholder {
 
 /* ---------- 象棋棋谱：默认摊开，收着等于白记 ---------- */
 .notes .nlist {
-  display: block;
   max-height: 132px;
-}
-.notes:not(.open) .nlist {
-  display: block;
 }
 .notes .nhead {
   margin-bottom: 2px;
@@ -2796,4 +2792,9 @@ input.txt::placeholder {
   top: -4px;
   border-top-color: transparent;
   border-bottom-color: #fffdf5;
+}
+
+/* 斗地主：对手小牌带的牌距要压过通用 mini 牌的 -14px，否则四张叠成一张 */
+.ddz .pz .smallc .card.mini:not(:first-child) {
+  margin-left: -11px;
 }
