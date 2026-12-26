@@ -96,6 +96,25 @@ describe('象棋', () => {
     // 炮只能平到中路或进退，不能一步飞到对方半场
     expect(Math.floor(m[1] / 9)).toBeGreaterThanOrEqual(5);
   });
+  it('同一局面算两次得同一步：搜到节点上限也必须稳定', () => {
+    // 搜索里有节点上限兜底，用节点数而不是时间就是为了这个：
+    // 联机锁步下两边各自算，机器快慢不同会算出不同的着法，一步不合就整局错位。
+    const sess = new Session(xiangqi, { seed: 4242, seats: 2, opts: {} });
+    for (let i = 0; i < 24 && sess.ask; i++) sess.answer(xiangqi.ai(sess.state, sess.ask));
+    const a = pickMove(sess.state, 3);
+    const b = pickMove({ ...sess.state, board: sess.state.board.slice() }, 3);
+    expect(a).toEqual(b);
+  }, 30000);
+  it('每一步都落在合法着法里：节点预算用完也不能走野子', () => {
+    const sess = new Session(xiangqi, { seed: 777, seats: 2, opts: {} });
+    for (let i = 0; i < 80 && sess.ask; i++) {
+      const st = sess.state;
+      const m = xiangqi.ai(st, sess.ask);
+      const legal = allLegal(st.board, st.turn).some(([f, t]) => f === m[0] && t === m[1]);
+      expect(legal).toBe(true);
+      sess.answer(m);
+    }
+  }, 60000);
   it('不同种子开局不同：AI 不能每盘下同一盘棋', () => {
     const opens = new Set<string>();
     for (let s = 1; s <= 4; s++) {

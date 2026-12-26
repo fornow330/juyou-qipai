@@ -30,6 +30,10 @@ let sel = -1;
 /** 上一手已经闪过的落点：同一手不因为重渲染反复闪 */
 let hitKey = '';
 let hitSess: any = null;
+/** 交战动画的进度。整块棋盘是每次重画都重建 DOM 的，动画挂在新节点上会被打断，
+ *  所以记下开始时刻，重画后按已过时间用负 delay 接着播。 */
+const HIT_MS = 1500;
+let fx: { key: string; text: string; from: number; to: number; at: number; kill: boolean } | null = null;
 let lastQid = -1;
 /** 上一帧渲染的是哪一局。重开一局时 Session 会换新对象，靠它清零本页的临时状态。
  *  （只比 qid 不行：新一局的 qid 又从 1 数起，会和上一局的 1 撞上，
@@ -109,6 +113,31 @@ function boardSvg() {
   for (const cc of [...HQ, ...HQ2])
     D.push(`<rect class="hqt" x="${cx(cc) + 0.1}" y="${cy(cc) + 0.1}" width="0.78" height="0.78" rx="0.1" />`);
   return `<svg class="jqgrid" viewBox="0 0 5 12" preserveAspectRatio="none" aria-hidden="true"><g class="g">${G.join('')}</g>${L.join('')}${D.join('')}</svg>`;
+}
+
+/** 把交战动画挂到刚落成的 DOM 上：两格各荡一圈，落点浮出交战结果。
+ *  重画后调用时用负 animation-delay 从上次的进度接着播，不会闪一下又重头开始。 */
+function paintFx(el: HTMLElement) {
+  if (!fx) return;
+  const past = Date.now() - fx.at;
+  if (past >= HIT_MS) {
+    fx = null;
+    return;
+  }
+  const d = -(past / 1000);
+  const host = el.querySelector(`[data-cell="${fx.to}"]`) as HTMLElement | null;
+  if (!host) return;
+  const fromEl = el.querySelector(`[data-cell="${fx.from}"]`) as HTMLElement | null;
+  for (const n of [host, fromEl]) {
+    if (!n) continue;
+    n.classList.add('hit');
+    n.style.setProperty('--hitd', `${d}s`);
+  }
+  const pop = document.createElement('div');
+  pop.className = 'bpop' + (fx.kill ? ' kill' : '');
+  pop.textContent = fx.text;
+  pop.style.animationDelay = `${d}s`;
+  host.appendChild(pop);
 }
 
 export function renderJq(el: HTMLElement, c: Ctx) {
@@ -226,15 +255,20 @@ export function renderJq(el: HTMLElement, c: Ctx) {
     const key = l && typeof l.to === 'number' ? `${l.from}>${l.to}:${l.text || ''}` : '';
     if (key && key !== hitKey) {
       hitKey = key;
-      if (/吃|阵亡|同归|军旗/.test(String(l.text || ''))) {
-        const cellEl = el.querySelector(`[data-cell="${l.to}"]`) as HTMLElement | null;
-        if (cellEl) {
-          cellEl.classList.add('hit');
-          window.setTimeout(() => cellEl.classList.remove('hit'), 820);
-        }
+      const text = String(l.text || '');
+      if (/吃|阵亡|同归|军旗|夺得|挖/.test(text)) {
+        fx = {
+          key,
+          text,
+          from: l.from,
+          to: l.to,
+          at: Date.now(),
+          kill: /吃|阵亡|同归|夺得|挖/.test(text),
+        };
       }
     }
   }
+  paintFx(el);
   if (v.phase === 'over') {
     const nm = (i: number) => esc(c.table.seats[i]?.name || (i === c.mySeat ? '我' : '电脑'));
     const rows = `<div class="res"><span>${nm(c.mySeat)}</span><span>剩 ${v.alive ? v.alive[c.mySeat] : '-'} 子</span></div>
@@ -391,7 +425,7 @@ function deadHtml(c: Ctx, v: any) {
   const myOpen = open.filter((x) => x.o === me);
   const foeOpen = open.filter((x) => x.o !== me);
   return `<div class="deadbar">
-    <button class="dbtn" data-dead>阵亡 ${mine.length} : ${foe.length}</button>
+    <button class="dbtn" data-dead>阵亡 · 我 ${mine.length} · 敌 ${foe.length}</button>
     <div class="dlist">
       <div class="drow"><span class="dwho">我</span>${mine.map((d) => chip(d)).join('') || '<span class="dsub">无</span>'}</div>
       <div class="drow"><span class="dwho">敌</span>${foe.map((d) => chip(d)).join('') || '<span class="dsub">无</span>'}</div>

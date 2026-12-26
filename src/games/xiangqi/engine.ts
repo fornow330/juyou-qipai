@@ -381,13 +381,37 @@ export function evaluate(b: number[], col: number): number {
   return s;
 }
 
+/* 排序分：被吃子价值 - 自己这枚子的价值/10（MVV-LVA）。
+ * 原来只按「吃谁」排，同价值的吃子之间顺序是乱的，剪枝率低不少。 */
+function scoreMove(b: number[], f: number, t: number): number {
+  const cap = b[t];
+  const me = VAL[typeOf(b[f])] || 0;
+  return (cap ? VAL[typeOf(cap)] * 10 - me : 0);
+}
+
 export function orderMoves(b: number[], col: number): [number, number][] {
-  const ms = allLegal(b, col);
-  ms.sort((m1, m2) => {
-    const c = (m: [number, number]) => (b[m[1]] ? VAL[typeOf(b[m[1]])] : 0);
-    return c(m2) - c(m1) || m1[0] - m2[0] || m1[1] - m2[1];
-  });
-  return ms;
+  const ms = allLegal(b, col).map((m) => ({ m, s: scoreMove(b, m[0], m[1]) }));
+  ms.sort((a, c) => c.s - a.s || a.m[0] - c.m[0] || a.m[1] - c.m[1]);
+  return ms.map((x) => x.m);
+}
+
+/* 只生成吃子着法：静止搜索每层都要一遍，用 allLegal 再筛等于把非吃子全部合法化一遍（
+ * 每格都跑一次 inCheck），是整盘最贵的一段。这里直接按 pseudoMoves 过滤。 */
+function capMoves(b: number[], col: number): [number, number][] {
+  const out: [number, number][] = [];
+  const sc: number[] = [];
+  for (let i = 0; i < 90; i++) {
+    const p = b[i];
+    if (!p || colorOf(p) !== col) continue;
+    for (const to of pseudoMoves(b, i)) {
+      if (!b[to]) continue;
+      if (!safeAfter(b, i, to, col)) continue;
+      out.push([i, to]);
+      sc.push(scoreMove(b, i, to));
+    }
+  }
+  const idx = out.map((_, i) => i).sort((a, c) => sc[c] - sc[a]);
+  return idx.map((i) => out[i]);
 }
 
 /* 静止搜索：只把「吃子」这条链搜干净。
@@ -395,9 +419,9 @@ export function orderMoves(b: number[], col: number): [number, number][] {
  * 看不到对手一步就吃回来 —— 实测 AI 开局第一手就是炮二进七弃炮吃马。 */
 function quiesce(b: number[], col: number, alpha: number, beta: number, d = 0): number {
   const stand = evaluate(b, col);
-  if (d >= 3 || stand >= beta) return stand;
+  if (d >= 3 || stand >= beta || nodes <= 0) return stand;
   if (stand > alpha) alpha = stand;
-  const caps = orderMoves(b, col).filter(([f, t]) => b[t] !== 0);
+  const caps = capMoves(b, col);
   if (!caps.length) return stand;
   let best = stand;
   for (const [f, t] of caps) {
@@ -413,6 +437,7 @@ function quiesce(b: number[], col: number, alpha: number, beta: number, d = 0): 
 
 function search(b: number[], col: number, depth: number, alpha: number, beta: number): number {
   if (depth === 0) return quiesce(b, col, alpha, beta);
+  if (--nodes <= 0) return evaluate(b, col);
   const ms = orderMoves(b, col);
   if (!ms.length) return -99000 - depth;
   let best = -Infinity;
@@ -427,7 +452,13 @@ function search(b: number[], col: number, depth: number, alpha: number, beta: nu
   return best;
 }
 
+/* 每步搜索的节点上限。用节点数而不是时间：时间会随机器快慢变，
+ * 联机锁步下两边算出来的着法就会不一样。 */
+let nodes = 0;
+export const NODE_BUDGET = 260000;
+
 export function bestMove(b: number[], col: number, depth = 3): [number, number] | null {
+  nodes = NODE_BUDGET;
   const ms = orderMoves(b, col);
   if (!ms.length) return null;
   const bb = b.slice();
@@ -469,7 +500,8 @@ export function pickMove(st: XqState, depth = 3): [number, number] | null {
     const bb2 = st.board.slice();
     const d = Math.max(1, depth - 1);
     const cand: { m: [number, number]; v: number }[] = [];
-    for (const [f, t] of orderMoves(st.board, col).slice(0, 10)) {
+    for (const [f, t] of orderMoves(st.board, col).slice(0, 6)) {
+      nodes = NODE_BUDGET >> 3;
       const cap = mk(bb2, f, t);
       const v = -search(bb2, 1 - col, d, -Infinity, Infinity);
       umk(bb2, f, t, cap);
