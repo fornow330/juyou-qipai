@@ -51,6 +51,8 @@ export interface MjState {
   gangFlag: boolean; // 刚杠完摸的牌（杠上花）
   /** 每一笔分的去向，结算面板用它把账说明白（也是自查用） */
   ledger: { seat: number; d: number; why: string }[];
+  /** 收局原因：牌墙摸完 / 四家都胡了 / 流局，结算面板直接引用 */
+  reason: string;
 }
 
 /* ---------------- 牌型 ---------------- */
@@ -290,6 +292,7 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
     out: [false, false, false, false],
     wins: [],
     ledger: [],
+    reason: '',
     scores: [0, 0, 0, 0],
     log: [],
     gangFlag: false,
@@ -555,11 +558,8 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
     endPenalties(st, log);
     st.phase = 'over';
     const early = st.wall.length > 0;
-    yield say({
-      ev: 'over',
-      winner: -1,
-      reason: !st.wins.length ? '牌摸完了，流局' : early ? '四家都胡了，结算' : '牌摸完了，结算',
-    });
+    st.reason = !st.wins.length ? '牌摸完了，流局' : early ? '四家都胡了，结算' : '牌摸完了，结算';
+    yield say({ ev: 'over', winner: -1, reason: st.reason });
     return;
   }
 
@@ -681,6 +681,7 @@ export function view(st: MjState, seat: number) {
     lastDiscard: st.lastDiscard,
     wall: st.wall.length,
     out: st.out,
+    reason: st.reason || '',
     huN: [0, 1, 2, 3].map((s) => st.wins.filter((w) => w.seat === s).length),
     wins: st.wins,
     ledger: st.ledger,

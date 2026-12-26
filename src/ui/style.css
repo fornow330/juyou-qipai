@@ -2127,6 +2127,9 @@ input.txt::placeholder {
 }
 .dlist.open {
   display: block;
+  /* 打到残局「在/明」两行能列十几个子，不限高会顶出棋盘外 */
+  max-height: 38vh;
+  overflow: auto;
 }
 .drow {
   display: flex;
@@ -2797,4 +2800,20 @@ input.txt::placeholder {
 /* 斗地主：对手小牌带的牌距要压过通用 mini 牌的 -14px，否则四张叠成一张 */
 .ddz .pz .smallc .card.mini:not(:first-child) {
   margin-left: -11px;
+}
+
+/* 麻将：听口太多时只列前四种，剩下的给个数字，别让人以为只有这几种 */
+.tingrow .tg.more {
+  opacity: 0.72;
+  font-style: italic;
+}
+
+/* 麻将结算：收赔账单独起一行小标头，别和胡牌明细混在一起读 */
+.overlay .chatline.hd {
+  margin: 2px 0 4px;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  border-bottom: 1px dashed rgba(255, 255, 255, 0.14);
+  padding-bottom: 3px;
 }

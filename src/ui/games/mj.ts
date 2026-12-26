@@ -279,7 +279,9 @@ export function renderMj(el: HTMLElement, c: Ctx) {
                     .map((x) => `${tileName(x)}<i>剩${leftOf(x)}</i>`)
                     .join(' ')}</span>`,
               )
-              .join('')}</div>`
+              .join('')}${
+              tingMap.size > 4 ? `<span class="tg more">还有 ${tingMap.size - 4} 种打法</span>` : ''
+            }</div>`
           : '<span class="logline">点一张牌打出去</span>'
       }`;
   } else if (claimQ) {
@@ -471,34 +473,38 @@ function overlay(c: Ctx, v: any) {
     .join('');
   // 杠分、收局的花猪/未听牌赔付都不在上面每条胡牌里，单独列出来，账才对得上。
   // 同一个人同一类收多笔（两家都没听牌）要合并，不然会出现两行一模一样的「收查大叫 +2」
+  // 收和赔都要列：只列「收」，输家那 -20 分就成了无头账，玩家会以为结算算错了
   const agg = new Map<string, number>();
   for (const l of v.ledger || []) {
-    if (l.d <= 0) continue;
-    // 这些是「收到的钱」，别写成「电脑1 没听牌 +8」这种自相矛盾的话
-    const kind = /杠/.test(l.why) ? '杠分' : /花猪/.test(l.why) ? '收花猪赔' : /未听牌/.test(l.why) ? '收查大叫' : '';
+    const kind = /杠/.test(l.why) ? '杠' : /花猪/.test(l.why) ? '花猪' : /未听牌/.test(l.why) ? '查大叫' : '';
     if (!kind) continue;
-    const k = `${l.seat}|${kind}`;
+    const k = `${l.seat}|${kind}|${l.d > 0 ? 1 : -1}`;
     agg.set(k, (agg.get(k) || 0) + l.d);
   }
   const extraLines = [...agg]
     .map(([k, d]) => {
-      const [seat, kind] = k.split('|');
+      const [seat, kind, sign] = k.split('|');
       const who = esc(c.table.seats[Number(seat)]?.name || `座位${seat}`);
-      return `<div class="chatline">${who} ${kind} +${d}</div>`;
+      const verb = sign === '1' ? `收${kind}` : `赔${kind}`;
+      return `<div class="chatline">${who} ${verb} ${d > 0 ? '+' : ''}${d}</div>`;
     })
     .join('');
   document.querySelectorAll('[data-mjover]').forEach((n) => n.remove());
   const div = document.createElement('div');
   div.className = 'overlay';
   div.dataset.mjover = '1';
+  // 和棋类共用「一局结束」的收店口径：clearOver 能一把撤掉，测试也认得出这是结算层
+  div.dataset.over = 'majiang';
   const seed = (c.table.session as any)?.cfg?.seed ?? 0;
   const myScore = v.scores[c.mySeat] ?? 0;
   const rec = recordOnce(c.def?.id || 'majiang', String(seed), myScore > 0 ? 'w' : myScore < 0 ? 'l' : 'd');
   div.innerHTML = `<div class="card2 ${myScore > 0 ? 'won' : 'lost'}">
     <h2>本局结束</h2>
-    <div class="recrow">${recText(rec)}</div>
+    <div class="recrow">${recText(rec)}${v.reason ? ` · ${esc(v.reason)}` : ''}</div>
     <div style="margin:8px 0">${rows}</div>
-    <div style="text-align:left;max-height:30vh;overflow:auto">${wins || '<div class="sub">流局，没人胡</div>'}${extraLines}</div>
+    <div style="text-align:left;max-height:42vh;overflow:auto">${
+      extraLines ? `<div class="chatline hd">收赔账（杠分 / 花猪 / 查大叫）</div>${extraLines}` : ''
+    }${wins || '<div class="sub">流局，没人胡</div>'}</div>
     ${c.table.mode !== 'guest' ? '<div style="height:12px"></div><button class="btn" data-again>再来一局</button>' : '<div class="sub">等房主开下一局</div>'}
     <div style="height:10px"></div>
     <button class="btn ghost sm" data-close>看看牌</button>
