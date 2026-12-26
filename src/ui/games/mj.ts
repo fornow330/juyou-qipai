@@ -20,10 +20,24 @@ let lastMeldN = 0;
 const COLORS = ['#f3e3c2', '#cfe6f5', '#d8f0d0'];
 const DIR_TXT = ['下家', '对家', '上家'];
 
+/** 真牌面：麻将这一块 Unicode 自带牌图（🀇 一万 … 🀡 九筒），不用任何图片素材。
+ *  字形缺失的机器上会退成豆腐块，所以底下再压一行小字「5筒」，两样总能看到一样。 */
+function glyphOf(t: number) {
+  const s = suitOf(t);
+  const n = ((t % 9) + 9) % 9;
+  const base = [0x1f007, 0x1f010, 0x1f019][s] ?? 0x1f007;
+  try {
+    return String.fromCodePoint(base + n);
+  } catch {
+    return '';
+  }
+}
+
 function tileHtml(t: number, cls = '', idx = -1) {
   const s = suitOf(t);
   const di = idx >= 0 ? ` data-i="${idx}"` : '';
-  return `<div class="tile ${cls}" data-tile="${t}"${di} style="background:linear-gradient(180deg,#fffdf6,${COLORS[s]})">${tileName(t)}</div>`;
+  return `<div class="tile ${cls}" data-tile="${t}"${di} style="background:linear-gradient(180deg,#fffdf6,${COLORS[s]})">
+    <span class="mg">${glyphOf(t)}</span><span class="mn">${tileName(t)}</span></div>`;
 }
 
 export function renderMj(el: HTMLElement, c: Ctx) {
@@ -105,21 +119,25 @@ export function renderMj(el: HTMLElement, c: Ctx) {
   }
   const showBar = Date.now() < huBar.until && huBarText && v.phase !== 'over';
 
-  const riverTop = [1, 2, 3].map((k) => riverOf((me + k) % 4, 'opp')).join('');
-  // 三家牌河在上排，我的牌河摆在手牌正上方（自己面前），中间留牌墙
-  const rivers = `<div class="river">
-      <div class="rtop">${riverTop}</div>
-    </div>
-    <div class="mj-mid">
-      ${showBar ? `<div class="hubar">${esc(huBarText)}</div>` : ''}
-      <div class="mnews">${(v.log || [])
-        .slice(-4)
-        .reverse()
-        .map((t: string) => `<div>${esc(String(t).replace(/^(\d)号/, (m, d) => c.table.seats[+d]?.name || `${d}号`))}</div>`)
-        .join('')}</div>
-      <div class="wal"><b>${v.wall}</b><span>牌墙剩余</span></div>
-    </div>
-    ${riverOf(me, 'mine')}`;
+  // 牌河摆到桌面中央：四个人围着中间那块绒面各占一边，牌墙数字坐正中。
+  // 以前三家的牌河挤在最上面一行、我的单独贴在手上，中间空出一大片绒面什么也没有，
+  // 弃牌还得分三处看。现在谁打了什么一眼扫完。
+  const seatAt = (k: number) => (me + k) % 4;
+  const rivers = `<div class="mj-pool">
+      <div class="pl up">${riverOf(seatAt(2), 'opp')}</div>
+      <div class="pl lf">${riverOf(seatAt(3), 'opp')}</div>
+      <div class="pl hub">
+        ${showBar ? `<div class="hubar">${esc(huBarText)}</div>` : ''}
+        <div class="mnews">${(v.log || [])
+          .slice(-3)
+          .reverse()
+          .map((t: string) => `<div>${esc(String(t).replace(/^(\d)号/, (m, d) => c.table.seats[+d]?.name || `${d}号`))}</div>`)
+          .join('')}</div>
+        <div class="wal"><b>${v.wall}</b><span>牌墙剩余</span></div>
+      </div>
+      <div class="pl rt">${riverOf(seatAt(1), 'opp')}</div>
+      <div class="pl dn">${riverOf(me, 'mine')}</div>
+    </div>`;
 
   const meldArr: any[] = v.melds[me] || [];
   // 副露数量比上一帧多，说明刚碰/杠成一组，把它亮出来

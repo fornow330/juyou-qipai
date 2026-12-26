@@ -388,9 +388,10 @@ function tipText(c: Ctx, v: any, ask: any, setup: boolean) {
   if (!ask) return '等待…';
   if (ask.seat === c.mySeat) {
     if (!v.last) return '你出动';
-    // 自己走的子可以直接报名字，比只看坐标好回想
-    const nm = v.last.by === c.mySeat && v.last.t > 0 ? `${T_NAME[v.last.t]} · ` : '';
-    return `你出动（上一步：${nm}${v.last.text}）`;
+    // 自己走的子可以直接报名字，比只看坐标好回想。
+    // 坐标下面那行日志已经在写了，这里不再重复一遍同样的「第X列第Y行 → …」
+    const nm = v.last.by === c.mySeat && v.last.t > 0 ? T_NAME[v.last.t] : '';
+    return nm ? `你出动（上一步：${nm}）` : '你出动';
   }
   return `等 ${esc(c.table.seats[ask.seat]?.name || '')} 走棋…`;
 }

@@ -636,7 +636,7 @@ input.txt::placeholder {
   gap: 6px;
 }
 /* 牌河下面这块留白：摆牌墙剩余，别让它空成一片 */
-.mj .mj-mid {
+.mj .mj-pool {
   flex: 1;
   min-height: 0;
   margin: 2px 8px;
@@ -652,36 +652,44 @@ input.txt::placeholder {
     inset 0 0 26px rgba(0, 0, 0, 0.22),
     0 0 0 1px rgba(255, 255, 255, 0.05);
 }
-.mj .mj-mid {
+.mj .mj-pool {
   position: relative;
   overflow: hidden;
 }
 /* 中央桌面水印：开局牌河还空着时，也不至于是一大块纯色 */
-.mj .mj-mid::before {
+.mj .mj-pool::before {
   content: '血 流 成 河';
   position: absolute;
   left: 50%;
-  top: 46%;
+  top: 30%;
   transform: translate(-50%, -50%) rotate(-10deg);
-  font-size: 26px;
+  font-size: 24px;
   letter-spacing: 8px;
   font-weight: 800;
-  color: rgba(255, 255, 255, 0.055);
+  color: rgba(255, 255, 255, 0.045);
   white-space: nowrap;
   pointer-events: none;
 }
-.mj .mj-mid .wal {
+.mj .mj-pool .wal {
   text-align: center;
-  opacity: 0.26;
+  /* 牌墙数字自己坐一块暗底上，不然和背后的水印糊成一团 */
+  background: rgba(0, 0, 0, 0.22);
+  border-radius: 40px;
+  padding: 8px 22px 6px;
   position: relative;
+  z-index: 1;
 }
-.mj .mj-mid .wal b {
+.mj .mj-pool .wal b {
   display: block;
-  font-size: 34px;
+  font-size: 30px;
   line-height: 1;
   font-weight: 700;
+  color: rgba(255, 255, 255, 0.82);
 }
-.mj .mj-mid .wal span {
+.mj .mj-pool .wal span {
+  color: rgba(255, 255, 255, 0.5);
+}
+.mj .mj-pool .wal span {
   font-size: 11px;
   letter-spacing: 2px;
 }
@@ -739,8 +747,11 @@ input.txt::placeholder {
   border-radius: 5px;
   background: linear-gradient(180deg, #fffdf6, #ece3cb);
   color: #1f1f1f;
-  display: inline-grid;
-  place-items: center;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
   font-size: 12px;
   font-weight: 700;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3), inset 0 -2px 0 rgba(0, 0, 0, 0.08);
@@ -748,12 +759,30 @@ input.txt::placeholder {
   position: relative;
   flex: none;
 }
+/* 牌面：上面 Unicode 麻将牌图，下面一行小字兜底（缺字形的机器只看到小字） */
+.tile .mg {
+  font-size: 21px;
+  line-height: 1;
+  font-weight: 400;
+}
+.tile .mn {
+  font-size: 7px;
+  line-height: 1;
+  margin-top: 1px;
+  opacity: 0.42;
+}
 .tile.mini {
   width: 20px;
   height: 27px;
   font-size: 9px;
   border-radius: 4px;
   box-shadow: 0 1px 1px rgba(0, 0, 0, 0.25);
+}
+.tile.mini .mg {
+  font-size: 15px;
+}
+.tile.mini .mn {
+  display: none;
 }
 .tile.mini.sel {
   transform: none;
@@ -1518,6 +1547,9 @@ input.txt::placeholder {
   flex-wrap: nowrap;
   justify-content: center;
   gap: 6px;
+  /* 座位气泡是贴着座位条上沿浮出去的（top:-10px），不留这点空就会被顶栏压住，
+     「已定缺」三个字直接盖在退出按钮上 */
+  padding-top: 14px;
 }
 .mj-opps .pseat {
   max-width: 118px;
@@ -1603,16 +1635,16 @@ input.txt::placeholder {
 }
 
 /* 麻将中间：最近打出的那张牌，大一号摆着 */
-.mj .mj-mid {
+.mj .mj-pool {
   gap: 10px;
 }
-.mj .mj-mid .lastb {
+.mj .mj-pool .lastb {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 4px;
 }
-.mj .mj-mid .lastb span {
+.mj .mj-pool .lastb span {
   font-size: 10px;
   color: var(--muted);
 }
@@ -1625,7 +1657,7 @@ input.txt::placeholder {
 }
 
 /* 麻将中间：最近几手流水，灰字排开 */
-.mj .mj-mid .mnews {
+.mj .mj-pool .mnews {
   width: 100%;
   padding: 0 18px;
   box-sizing: border-box;
@@ -2303,4 +2335,78 @@ input.txt::placeholder {
 .overlay.mini .btn {
   pointer-events: auto;
   box-shadow: var(--shadow);
+}
+
+/* 牌河池：四家弃牌围着中间摆（上=对家、左=上家、右=下家、下=我），中间是牌墙数字。
+   中间原先只有一块空绒面，弃牌全挤在顶上三小格，四家的牌根本扫不到一处。 */
+.mj .mj-pool {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr);
+  grid-template-areas:
+    '. up .'
+    'lf hub rt'
+    '. dn .';
+  gap: 3px;
+  padding: 4px;
+}
+.mj .mj-pool .pl {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.mj .mj-pool .pl.up {
+  grid-area: up;
+  justify-content: flex-end;
+  align-items: center;
+}
+.mj .mj-pool .pl.lf {
+  grid-area: lf;
+  justify-content: center;
+  align-items: flex-end;
+}
+.mj .mj-pool .pl.rt {
+  grid-area: rt;
+  justify-content: center;
+  align-items: flex-start;
+}
+.mj .mj-pool .pl.dn {
+  grid-area: dn;
+  justify-content: flex-start;
+  align-items: center;
+}
+.mj .mj-pool .pl.hub {
+  grid-area: hub;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.mj .mj-pool .priver {
+  padding: 3px 4px 4px;
+  border-radius: 7px;
+  /* 只包住自己那几张牌，别把整格铺满：四家牌河各自贴着中间聚拢，桌心才像个牌河 */
+  width: fit-content;
+  max-width: 100%;
+  max-height: 100%;
+}
+.mj .mj-pool .priver .who {
+  font-size: 10px;
+}
+.mj .mj-pool .priver .tiles {
+  gap: 1px;
+  align-content: flex-start;
+}
+.mj .mj-pool .pl.up .tiles,
+.mj .mj-pool .pl.dn .tiles {
+  justify-content: center;
+}
+.mj .mj-pool .mnews {
+  text-align: center;
+  opacity: 0.72;
+  font-size: 11px;
+  line-height: 1.5;
+  position: relative;
+  z-index: 1;
 }
