@@ -2817,3 +2817,20 @@ input.txt::placeholder {
   border-bottom: 1px dashed rgba(255, 255, 255, 0.14);
   padding-bottom: 3px;
 }
+
+/* 本桌累计/总账：结算层与顶栏共用的一套读数样式 */
+.totrow {
+  margin: 6px 0 2px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.totrow b {
+  color: #ffd36b;
+  font-size: 13px;
+}
+.totrow b.win {
+  color: #7ef0a0;
+}
+.pill.tot {
+  color: #ffd36b;
+}

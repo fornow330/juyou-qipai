@@ -3,6 +3,7 @@ import type { Ctx } from '../app';
 import { RANK_TXT, SUIT_TXT, beats, detect, genMoves, hintMoves } from '../../games/doudizhu/engine';
 import { sfxBomb, sfxChip, sfxLose, sfxPass, sfxPlay, sfxWin } from '../sfx';
 import { recordOnce, recText } from '../record';
+import { totLine } from './overbox';
 
 /* 界面照欢乐斗地主摆：自己在下、对手左右、底牌和倍数在顶、出过的牌摆在桌子中间，
    叫分 / 不出用气泡贴在头像边上。出牌规则和锁步同步都在引擎里，这里只管好看、好点。 */
@@ -582,6 +583,7 @@ function overlay(el: HTMLElement, c: Ctx, v: any) {
     }</div>
     <div class="orows">${rows}</div>
     ${rec ? `<div class="recrow">${recText(rec)}</div>` : ''}
+    ${totLine(c)}
     ${canAgain ? '<button class="btn" data-again>再来一局</button>' : '<div class="sub">等房主开下一局</div>'}
     <div style="height:10px"></div>
     <button class="btn ghost sm" data-close>看牌面</button>

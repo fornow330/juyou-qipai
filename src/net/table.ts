@@ -101,6 +101,11 @@ export class Table {
   private gone = false;
   /** 托管：轮到自己时照电脑的思路自己走，不用手点（客人也支持，自己算自己答，照样发给房主） */
   tut = false;
+  /** 本桌累计分 + 已结算局数：连打几局能看总账，换桌（新 Table）才清零 */
+  total: number[] = [];
+  rounds = 0;
+  /** 已经合并过分数的那一局（按种子认，重放/重连会重建 Session 对象，认对象会重复累加） */
+  private scoredKey = '';
   readonly id = newId();
   hostCode = '';
 
@@ -121,7 +126,34 @@ export class Table {
   }
 
   emit() {
+    this.settleTotal();
     for (const f of this.ls) f();
+  }
+
+  /** 一局结束就把结算分记进本桌总账（棋类按胜负记 +1/-1，和棋不加） */
+  private settleTotal() {
+    const s = this.session;
+    if (!s || !s.over) return;
+    const cfgKey = `${s.cfg?.seed ?? 0}:${s.cfg?.seats ?? 0}`;
+    if (cfgKey === this.scoredKey) return;
+    this.scoredKey = cfgKey;
+    const st: any = s.state || {};
+    const arr = st.result || st.scores;
+    if (Array.isArray(arr) && arr.length) {
+      for (let i = 0; i < arr.length; i++) {
+        const x = arr[i];
+        const d = typeof x === 'number' ? x : x && typeof x.score === 'number' ? x.score : 0;
+        this.total[i] = (this.total[i] || 0) + d;
+      }
+      this.rounds++;
+      return;
+    }
+    if (typeof st.winner === 'number' && st.winner !== 2) {
+      for (let i = 0; i < Math.max(2, this.seats.length); i++) {
+        this.total[i] = (this.total[i] || 0) + (i === st.winner ? 1 : -1);
+      }
+      this.rounds++;
+    }
   }
 
   /** 当前由谁回答（同机轮流时就是本机在操作的那一家） */

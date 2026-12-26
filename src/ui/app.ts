@@ -185,6 +185,11 @@ export class App {
         <span class="brand">${def.name}</span>
         ${t.mode !== 'solo' && t.mode !== 'local' ? `<span class="pill">房间 ${esc(t.hostCode || this.code)}</span>` : '<span class="pill">单机</span>'}
         <span class="spacer"></span>
+        ${
+          t.rounds > 0 && t.total.length
+            ? `<span class="pill tot">累计 ${(t.total[t.mySeat] || 0) > 0 ? '+' : ''}${t.total[t.mySeat] || 0} · ${t.rounds} 局</span>`
+            : ''
+        }
         <span class="pill" data-act="net">${t.mode === 'guest' ? (t.connected ? '在线' : '重连中') : t.mode === 'host' ? '房主' : '本机'}${t.rtt != null ? ` · ${t.rtt}ms` : ''}</span>
         ${t.mode === 'host' || t.mode === 'guest' ? '<span class="pill clock" data-clock hidden></span>' : ''}
         <button class="btn sm ghost" data-act="leave">退出</button>

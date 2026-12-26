@@ -1,7 +1,7 @@
 import { esc } from '../esc';
 import type { Ctx } from '../app';
 import { sfxCapture, sfxClack, sfxLose, sfxStep, sfxWin } from '../sfx';
-import { clearOver, showOver } from './overbox';
+import { clearOver, showOver, totLine } from './overbox';
 import { recordOnce, recText } from '../record';
 import { pseat } from './seat';
 import { PIECE_TXT, START, colorOf, idx, legalMoves, typeOf } from '../../games/xiangqi/engine';
@@ -175,7 +175,7 @@ export function renderXq(el: HTMLElement, c: Ctx) {
               : esc(v.reason);
     const seed = (c.table.session as any)?.cfg?.seed ?? 0;
     const rec = recordOnce(c.def?.id || 'xiangqi', String(seed), v.winner === 2 ? 'd' : v.winner === c.mySeat ? 'w' : 'l');
-    showOver('xiangqi', t, sub, c, '', recText(rec), v.winner === c.mySeat);
+    showOver('xiangqi', t, sub, c, totLine(c), recText(rec), v.winner === c.mySeat);
     // 底部那颗按钮先于结算层画出来，挂完就把重复的撤掉
   } else clearOver('xiangqi');
   const nh = el.querySelector('[data-notes]') as HTMLElement | null;

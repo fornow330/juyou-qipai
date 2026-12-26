@@ -48,6 +48,16 @@ export function showOver(
   };
 }
 
+/** 本桌累计：连打几局的人最关心的就是这一行（牌类、棋类共用） */
+export function totLine(c: any) {
+  const t = c.table;
+  if (!t || !t.rounds || !t.total || !t.total.length) return '';
+  const me = t.total[c.mySeat] || 0;
+  return `<div class="totrow">本桌 ${t.rounds} 局累计 <b class="${me > 0 ? 'win' : ''}">${
+    me > 0 ? '+' : ''
+  }${me}</b></div>`;
+}
+
 export function clearOver(key: string) {
   dismissed.delete(key);
   document.querySelectorAll(`[data-over="${key}"]`).forEach((n) => n.remove());

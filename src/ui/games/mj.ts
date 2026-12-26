@@ -4,6 +4,7 @@ import { SUITS, suitOf, tileName, tingOf } from '../../games/mahjong/engine';
 import { pseat } from './seat';
 import { sfxClack, sfxHu, sfxLose, sfxPass, sfxStep, sfxWin } from '../sfx';
 import { recordOnce, recText } from '../record';
+import { totLine } from './overbox';
 
 let sel: number[] = [];
 let lastQid = -1;
@@ -501,6 +502,7 @@ function overlay(c: Ctx, v: any) {
   div.innerHTML = `<div class="card2 ${myScore > 0 ? 'won' : 'lost'}">
     <h2>本局结束</h2>
     <div class="recrow">${recText(rec)}${v.reason ? ` · ${esc(v.reason)}` : ''}</div>
+    ${totLine(c)}
     <div style="margin:8px 0">${rows}</div>
     <div style="text-align:left;max-height:42vh;overflow:auto">${
       extraLines ? `<div class="chatline hd">收赔账（杠分 / 花猪 / 查大叫）</div>${extraLines}` : ''

@@ -19,7 +19,7 @@ import {
   randomSetup,
 } from '../../games/junqi/engine';
 import { rng } from '../../core/rng';
-import { clearOver, showOver } from './overbox';
+import { clearOver, showOver, totLine } from './overbox';
 import { recordOnce, recText } from '../record';
 import { pseat } from './seat';
 
@@ -330,7 +330,7 @@ export function renderJq(el: HTMLElement, c: Ctx) {
             : esc(v.reason);
     const seed = (c.table.session as any)?.cfg?.seed ?? 0;
     const rec = recordOnce(c.def?.id || 'junqi', String(seed), v.winner === 2 ? 'd' : v.winner === c.mySeat ? 'w' : 'l');
-    showOver('junqi', t, sub, c, rows, recText(rec), v.winner === c.mySeat);
+    showOver('junqi', t, sub, c, (rows || '') + totLine(c), recText(rec), v.winner === c.mySeat);
     // 底部那颗按钮先于结算层画出来，挂完就把重复的撤掉
   } else clearOver('junqi');
   el.querySelectorAll('[data-cell]').forEach((n) => {
