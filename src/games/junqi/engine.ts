@@ -51,12 +51,13 @@ export const gx = (x: number, lr: number, seat: number) => cell(x, seat === 0 ? 
 export const localRow = (y: number, seat: number) => (seat === 0 ? 11 - y : y);
 
 export const HQ = [cell(1, 11) , cell(3, 11)], HQ2 = [cell(1, 0), cell(3, 0)];
+// 行营在每方第 3、4、5 排（局部行 2/3/4），摆成梅花形；第 2 排是铁路横线，行营不能压在上面
 export const CAMP_LOCAL: [number, number][] = [
-  [1, 1],
-  [3, 1],
-  [2, 2],
-  [1, 3],
-  [3, 3],
+  [1, 2],
+  [3, 2],
+  [2, 3],
+  [1, 4],
+  [3, 4],
 ];
 
 export function camps(seat: number): number[] {
@@ -80,8 +81,10 @@ export function ownCells(seat: number): number[] {
   return out;
 }
 
-/** 铁路格：行 1/5/6/10 全部、列 0/4 全部、列 2 的行 1..10 */
+/** 铁路格：行 1/5/6/10 全部、列 0/4 全部、列 2 的行 1..10。
+ *  行营格一律不算铁路格——第 4 排那两个行营正压在中间竖线上，铁路到那里就断。 */
 export function isRail(c: number): boolean {
+  if (isCamp(c)) return false;
   const x = cx(c),
     y = cy(c);
   if (y === 1 || y === 5 || y === 6 || y === 10) return true;
@@ -202,8 +205,7 @@ function dests(st: JqState, p: Piece): number[] {
     const q = at(st, c);
     if (q && q.o === p.o) return false;
     if (isCamp(c) && q) return false; // 行营只能一人
-    // 大本营是安全区：里面的子（除军旗）谁都打不到，军旗被攻到即被夺
-    if (q && q.o !== p.o && isHQ(c) && q.t !== T.Junqi) return false;
+    // 大本营只冻结移动、不提供保护：军旗被攻到即夺，假营里的子照样能被吃
     if (hqOf(p.o).includes(c)) return false; // 自己的大本营进不去（进去就出不来了）
     return true;
   };

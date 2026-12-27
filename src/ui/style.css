@@ -3212,3 +3212,14 @@ input.txt::placeholder {
     max-height: 50px;
   }
 }
+
+/* 铁路格：SVG 的粗线大半压在棋子底下，格子底色再亮一档、棋子再收一点，
+   让人不看线也能认出哪几行哪几列是铁路（行营已经不压铁路，不会再撞色） */
+.jq .c.rail {
+  background: rgba(232, 197, 106, 0.13);
+  box-shadow: inset 0 0 0 1px rgba(232, 197, 106, 0.16);
+}
+.jq .c.rail .p {
+  width: 82%;
+  height: 80%;
+}
