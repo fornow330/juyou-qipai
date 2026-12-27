@@ -75,7 +75,9 @@ let lastSession: any = null;
 
 /** 军棋正规盘面：铁路双线贯通、行营圈、大本营方框。
  *  线画在格心（棋子站的位置），和真实陆战棋盘一致。 */
+let gridCache: string | null = null;
 function boardSvg() {
+  if (gridCache) return gridCache;
   const G: string[] = [];
   const L: string[] = [];
   // 连到行营的线要停在圆圈边：直接穿过去会在圆圈里画出一个「米」字
@@ -145,7 +147,8 @@ function boardSvg() {
     D.push(`<circle class="cp" cx="${cx(cc) + 0.5}" cy="${cy(cc) + 0.5}" r="0.32" />`);
   for (const cc of [...HQ, ...HQ2])
     D.push(`<rect class="hqt" x="${cx(cc) + 0.1}" y="${cy(cc) + 0.1}" width="0.78" height="0.78" rx="0.1" />`);
-  return `<svg class="jqgrid" viewBox="0 0 5 12" preserveAspectRatio="none" aria-hidden="true"><g class="g">${G.join('')}</g>${L.join('')}${D.join('')}</svg>`;
+  gridCache = `<svg class="jqgrid" viewBox="0 0 5 12" preserveAspectRatio="none" aria-hidden="true"><g class="g">${G.join('')}</g>${L.join('')}${D.join('')}</svg>`;
+  return gridCache;
 }
 
 /** 把交战动画挂到刚落成的 DOM 上：两格各荡一圈，落点浮出交战结果。
@@ -228,7 +231,12 @@ export function renderJq(el: HTMLElement, c: Ctx) {
         const mine = piece.o === c.mySeat;
         // 能吃的敌子要看得出来：以前只有空格目标画金点，敌人占着的格子一点提示都没有
         if (!mine && targets.includes(i)) cls.push('atk');
-        inner = `<div class="p ${mine ? '' : 'foe'} ${sel === i ? 'sel' : ''}">${hidden ? '?' : T_NAME[piece.t] || '?'}</div>`;
+        // 亮明的敌子挂个「敌」角标：整盘都是同形状的小方块，光靠底色分敌我，
+        // 残局里混在一起容易把自己的子和对手亮出来的子数串
+        const tag = !mine && !hidden ? '<i class="fk">敌</i>' : '';
+        inner = `<div class="p ${mine ? '' : 'foe'} ${sel === i ? 'sel' : ''}">${tag}${
+          hidden ? '?' : T_NAME[piece.t] || '?'
+        }</div>`;
       } else if (targets.includes(i)) {
         cls.push('move');
       }

@@ -2864,3 +2864,52 @@ input.txt::placeholder {
   background: rgba(255, 120, 120, 0.18);
   color: #ffb0b0;
 }
+
+/* ---------- 军棋：亮明的敌子挂「敌」角标，红边兜住，别和自己的米黄子混了 ---------- */
+.jq .p {
+  position: relative;
+}
+.jq .p .fk {
+  position: absolute;
+  top: -5px;
+  left: -4px;
+  font-style: normal;
+  font-size: 8px;
+  line-height: 1;
+  padding: 1px 2px;
+  border-radius: 3px;
+  background: #c8453a;
+  color: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+.jq .p.foe {
+  box-shadow:
+    inset 0 0 0 1.5px rgba(255, 96, 84, 0.55),
+    0 1px 3px rgba(0, 0, 0, 0.4);
+}
+
+/* 大本营框原来也是淡红，和「敌子红边」撞色：改成金色虚线，一眼分得清
+   「这是大本营格子」和「这子是对手的」 */
+.jq .c.hq {
+  box-shadow: inset 0 0 0 2px rgba(232, 197, 106, 0.55);
+  outline: 1px dashed rgba(232, 197, 106, 0.45);
+  outline-offset: -3px;
+}
+
+/* 象棋：被吃子行尾的子力差（车9 马4 炮4.5 兵1 士相2） */
+.eaten .adv {
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.22);
+  color: var(--muted);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.eaten .adv.up {
+  color: #9df5b8;
+  border-color: rgba(126, 240, 160, 0.3);
+}
+.eaten .adv.dn {
+  color: #ffb0b0;
+  border-color: rgba(255, 140, 140, 0.28);
+}

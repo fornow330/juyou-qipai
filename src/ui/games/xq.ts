@@ -242,9 +242,18 @@ function eatenHtml(c: Ctx, v: any) {
       .join('');
   const mine = pick(c.mySeat);
   const foe = pick(1 - c.mySeat);
+  // 子力差：只看被吃掉的子，按车9 马4 炮4.5 兵1 士/相2 折算。
+  // 象棋残局里「我还赚不赚」比「谁少一个马」直白得多。
+  const VAL = [0, 0, 2, 2, 4, 9, 4.5, 1];
+  const worth = (col: number) =>
+    dead.filter((q) => colorOf(q) === col).reduce((a, q) => a + (VAL[typeOf(q)] || 0), 0);
+  const diff = worth(1 - c.mySeat) - worth(c.mySeat);
+  const advTxt =
+    diff === 0 ? '子力持平' : `子力 ${diff > 0 ? '+' : ''}${Number(diff.toFixed(1))}`;
   return `<div class="eaten">
     ${mine ? `<span class="who">你失</span><span class="row">${mine}</span>` : ''}
     ${foe ? `<span class="who">对方失</span><span class="row">${foe}</span>` : ''}
+    <span class="adv${diff > 0 ? ' up' : diff < 0 ? ' dn' : ''}">${advTxt}</span>
   </div>`;
 }
 
