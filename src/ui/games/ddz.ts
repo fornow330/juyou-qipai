@@ -297,10 +297,14 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
     </div>`;
   // 手牌：一排摆开，牌多就压得更紧（17 张和 20 张都要塞进一屏）
   const hand: number[] = (v.hand || []).slice().sort((a: number, b: number) => v.rank[a] - v.rank[b] || v.suit[a] - v.suit[b]);
-  const perRow = hand.length > 20 ? Math.ceil(hand.length / 2) : hand.length;
+  // 可用宽度按牌桌实际宽度算：以前用 window.innerWidth，#app 只有 560 宽，
+  // 横屏/宽窗下会白算出一大片空地，25 张牌明明一行放得下却被折成两排、白占一整行高度
+  const avail = Math.max(260, Math.min(520, (el.clientWidth || window.innerWidth || 390) - 28));
+  // 单排每张至少露 14px 才算看得清，放得下就一排，放不下才折半
+  const oneRow = (hand.length - 1) * 14 + 40 <= avail;
+  const perRow = oneRow ? hand.length : Math.ceil(hand.length / 2);
   const rows: number[][] = [];
   for (let i = 0; i < hand.length; i += perRow) rows.push(hand.slice(i, i + perRow));
-  const avail = Math.min(360, (window.innerWidth || 390) - 28);
   const mineHtml = rows
     .map((r) => {
       const n = r.length;

@@ -3168,3 +3168,44 @@ input.txt::placeholder {
     padding-top: 0;
   }
 }
+
+/* ---------- 横屏 ----------
+   #app 用的是 min-height:100%，百分比高度链断在这里，所以 .jq/.xq 的
+   height:100% 拿不到参照，横握手机时棋盘会按宽度撑成 800+ 高、直接顶穿屏幕。
+   横屏矮屏改成用 100dvh 直接算高度上限，宽度交给 aspect-ratio 反推 */
+@media (orientation: landscape) and (max-height: 560px) {
+  .xq {
+    width: auto;
+    height: min(100%, calc(100dvh - 160px));
+    max-width: calc((100dvh - 160px) * 0.9);
+    margin: 0 auto;
+  }
+  .jq {
+    height: min(100%, calc(100dvh - 170px));
+    max-width: calc((100dvh - 170px) * 5 / 12);
+    margin: 0 auto;
+  }
+  /* 横屏时底部只剩一条窄边，聊天/规则那排按钮和手牌别再各占一行 */
+  .chatbar {
+    padding-top: 2px;
+  }
+}
+
+/* 横屏还剩最后一点高度：桌心绒面和麻将牌河池再收一档，尽量不用滚动 */
+@media (orientation: landscape) and (max-height: 560px) {
+  .ddz .felt {
+    min-height: 32px;
+  }
+  .ddz .hand {
+    padding: 3px 0 2px;
+  }
+  .mj .mj-pool {
+    max-height: 132px;
+  }
+  .mj .priver.opp .tiles {
+    max-height: 44px;
+  }
+  .mj > .priver.mine {
+    max-height: 50px;
+  }
+}
