@@ -2855,3 +2855,12 @@ input.txt::placeholder {
   background: rgba(126, 240, 160, 0.2);
   color: #9df5b8;
 }
+
+/* 死听（听得那几张牌场上已经全露出来了）：留着给玩家看一眼，但别当成好打法 */
+.mj .tingrow .tg[data-left='0'] {
+  opacity: 0.45;
+}
+.mj .tingrow .tg[data-left='0'] em {
+  background: rgba(255, 120, 120, 0.18);
+  color: #ffb0b0;
+}

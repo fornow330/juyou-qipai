@@ -175,6 +175,8 @@ export function renderMj(el: HTMLElement, c: Ctx) {
   const tingMap = new Map<number, number[]>();
   /** 每种打法对应「胡了是几番」（点炮口径，自摸再 +1） */
   const tingFan = new Map<number, number>();
+  /** 这种打法剩下几张可胡：0 张就是「死听」，写着但别再当推荐 */
+  const tingLeft = new Map<number, number>();
   /** 场上已经露出来的张数：自己手牌 + 四家牌河 + 四家副露。
    *  听口还剩几张比「听什么」更要紧——同一张被碰了三张，听着也是死听。 */
   const seen = new Array(27).fill(0) as number[];
@@ -212,6 +214,7 @@ export function renderMj(el: HTMLElement, c: Ctx) {
       .forEach((x) => {
         tingMap.set(x.k, x.outs);
         tingFan.set(x.k, x.fan);
+        tingLeft.set(x.k, x.left);
       });
   }
   const queNow = v.missing[me] >= 0 ? v.missing[me] : -1;
@@ -287,9 +290,13 @@ export function renderMj(el: HTMLElement, c: Ctx) {
               .slice(0, 4)
               .map(
                 ([k, l]) =>
-                  `<span class="tg" data-disc="${k}" title="点一下直接打这张">打${tileName(k)} → 听 ${l
+                  `<span class="tg" data-disc="${k}" data-left="${tingLeft.get(k) ?? 0}" title="${
+                    tingLeft.get(k) ? '点一下直接打这张' : '这几张牌已经没了（死听）'
+                  }">打${tileName(k)} → 听 ${l
                     .map((x) => `${tileName(x)}<i>剩${leftOf(x)}</i>`)
-                    .join(' ')} · <em>${tingFan.get(k) || 1}番</em></span>`,
+                    .join(' ')} · <em>${
+                    (tingLeft.get(k) ?? 0) === 0 ? '死听' : `${tingFan.get(k) || 1}番`
+                  }</em></span>`,
               )
               .join('')}${
               tingMap.size > 4 ? `<span class="tg more">还有 ${tingMap.size - 4} 种打法</span>` : ''
