@@ -3116,3 +3116,55 @@ input.txt::placeholder {
     gap: 6px;
   }
 }
+
+/* 窄屏顶栏：「血流成河·换三张」这种长名字加上三个胶囊按钮，320 宽下一行写不下，
+   折成两行等于白占 28px 高度。缩字号和字距，保证玩法名一整行 */
+@media (max-width: 380px) {
+  .top {
+    gap: 6px;
+    padding: 8px 10px;
+  }
+  .top .brand {
+    font-size: 15px;
+    letter-spacing: 0;
+    white-space: nowrap;
+  }
+  .top .pill {
+    font-size: 11px;
+    padding: 3px 7px;
+  }
+  .top .btn,
+  .top button {
+    padding: 6px 10px;
+    font-size: 13px;
+  }
+}
+
+/* 矮屏里桌心被封顶后，牌墙那颗圆和下面「我」的牌河只隔 3px，看着像叠在一起。
+   圆再收一号、下边留点气口，「牌墙剩余」和「我」就分得开 */
+@media (max-height: 700px) {
+  .mj .mj-pool .wal {
+    padding: 3px 12px 2px;
+    border-radius: 28px;
+  }
+  .mj .mj-pool .wal b {
+    font-size: 19px;
+  }
+  .mj .mj-pool .wal span {
+    font-size: 9px;
+    letter-spacing: 1px;
+  }
+  .mj .mj-pool .pl.dn {
+    padding-top: 2px;
+  }
+}
+
+/* 桌心网格的间隙在矮屏默认 3px，牌墙圆和下面「我」的牌河容易贴到一起，放宽到 6px */
+@media (max-height: 700px) {
+  .mj .mj-pool {
+    gap: 6px;
+  }
+  .mj .mj-pool .pl.dn {
+    padding-top: 0;
+  }
+}
