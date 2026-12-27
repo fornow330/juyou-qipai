@@ -279,14 +279,17 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
     if (v.last && v.last.seat === seat) return `<div class="pz ${cls}"></div>`;
     const p = detect(t.cards.map((x: number) => v.rank[x]));
     // 别人之前几手：给一排小牌，能看出他到底打了什么，不然「顺子」两个字等于没说
-    const small = t.cards
+    const sorted = t.cards
       .slice()
-      .sort((a: number, b: number) => v.rank[a] - v.rank[b] || v.suit[a] - v.suit[b])
-      .map((x: number) => cardHtml(x, v, 'mini'))
-      .join('');
+      .sort((a: number, b: number) => v.rank[a] - v.rank[b] || v.suit[a] - v.suit[b]);
+    const sn = sorted.length;
+    // 侧栏只占屏幕两侧一小条：原来固定 -11px 步进，对子两张只露 6px、看着像一张，
+    // 连对/顺子更是糊成一堆。按张数摊步进，牌再多也留得住「几张」这个信息
+    const stp = sn > 1 ? Math.min(12, Math.max(4, Math.floor(93 / (sn - 1)))) : 0;
+    const small = sorted.map((x: number) => cardHtml(x, v, 'mini')).join('');
     return `<div class="pz ${cls}">
       <div class="plabel">${esc(nameOf(c, seat))}${p ? ` · ${PAT_TXT[p.k] || ''}` : ''}</div>
-      <div class="smallc">${small}</div>
+      <div class="smallc" style="--st:${stp}px">${small}</div>
     </div>`;
   };
   const zonesHtml = `<div class="pzones">

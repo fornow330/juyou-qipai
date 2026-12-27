@@ -1538,10 +1538,8 @@ input.txt::placeholder {
   border: 4px solid transparent;
   border-top-color: #fffdf5;
 }
-/* 麻将：对家三块横向铺开，副露的标签跟着座位走 */
-.mj-opps .pslot .mset {
-  max-width: 132px;
-}
+/* 麻将：对家三块横向铺开，副露的标签跟着座位走（宽度统一在下面 .pslot .mset 里定，
+   这里不再重复写一条，免得两处数字打架、改一处不生效） */
 /* 麻将：三个对家要并排站一行（4 人局），挤不下就把座位条收窄 */
 .mj-opps {
   flex-wrap: nowrap;
@@ -2727,7 +2725,8 @@ input.txt::placeholder {
 .ddz .pz .smallc .card {
   width: 17px;
   height: 24px;
-  margin-left: -11px;
+  /* 步进由张数算出来写进 --st，压得太狠就只剩一张牌的宽度了 */
+  margin-left: calc(var(--st, 6px) - 17px);
   flex: none;
 }
 .ddz .pz .smallc .card:first-child {
@@ -2797,10 +2796,8 @@ input.txt::placeholder {
   border-bottom-color: #fffdf5;
 }
 
-/* 斗地主：对手小牌带的牌距要压过通用 mini 牌的 -14px，否则四张叠成一张 */
-.ddz .pz .smallc .card.mini:not(:first-child) {
-  margin-left: -11px;
-}
+/* 斗地主：对手小牌的步进已经按张数算进 --st（见 .smallc .card），
+   这里不要再写死 -11px 覆盖，否则又回到「两张叠成一张」 */
 
 /* 麻将：听口太多时只列前四种，剩下的给个数字，别让人以为只有这几种 */
 .tingrow .tg.more {
@@ -2912,4 +2909,210 @@ input.txt::placeholder {
 .eaten .adv.dn {
   color: #ffb0b0;
   border-color: rgba(255, 140, 140, 0.28);
+}
+
+/* ---------- 矮屏适配 ----------
+   小手机（320×568、360×640）和 Windows 分屏窗口里，牌桌一屏放不下：
+   手牌和「出牌」按钮被顶出屏幕，得往下滚才能点。这里按可用高度分两档
+   收牌面尺寸和留白，牌的比例和字号一起缩，390×844 那种大屏完全不触发 */
+@media (max-height: 700px) {
+  .tablewrap {
+    gap: 4px;
+  }
+  .ddz,
+  .mj {
+    gap: 4px;
+  }
+  .ddz-top {
+    gap: 6px;
+  }
+  .ddz .botc .card.mini {
+    width: 31px;
+    height: 44px;
+  }
+  .ddz .felt {
+    min-height: 58px;
+  }
+  .ddz .hand {
+    padding: 6px 0 3px;
+    margin-top: 2px;
+  }
+  .ddz .hand .card {
+    height: 52px;
+    width: 36px;
+    margin-left: calc(var(--st, 20px) - 36px);
+  }
+  .ddz .hand .card .r {
+    font-size: 12px;
+  }
+  .ddz .hand .card .s {
+    font-size: 11px;
+    top: 14px;
+  }
+  .ddz .hand .card .big {
+    font-size: 16px;
+  }
+  .ddz .hand .card.joker .r,
+  .ddz .hand .card.joker .s {
+    font-size: 9px;
+  }
+  .ddz-me {
+    gap: 4px;
+  }
+  .ddz-me .seat {
+    padding: 3px 8px 3px 4px;
+  }
+  .actions {
+    padding: 0 0 2px;
+    gap: 8px;
+  }
+  .actions .btn {
+    padding: 8px 15px;
+  }
+  .mj .myrow .tile,
+  .mj .myrow.tight .tile {
+    height: 31px;
+  }
+  .mj .myrow .tile .mg {
+    font-size: 17px;
+  }
+  .tip {
+    font-size: 12px;
+    min-height: 16px;
+  }
+}
+
+/* 更矮（≤620）：再收一档，把两排手牌 + 操作区硬塞进一屏 */
+@media (max-height: 620px) {
+  .ddz .felt {
+    min-height: 46px;
+  }
+  .ddz .hand {
+    padding: 4px 0 2px;
+  }
+  .ddz .hand .card {
+    height: 46px;
+    width: 32px;
+    margin-left: calc(var(--st, 18px) - 32px);
+  }
+  .ddz .hand .card .r {
+    font-size: 11px;
+  }
+  .ddz .hand .card .s {
+    font-size: 10px;
+    top: 12px;
+  }
+  .ddz .hand .card .big {
+    font-size: 14px;
+  }
+  .ddz .hand .card.sel {
+    transform: translateY(-10px);
+  }
+  .ddz .seat .ava {
+    width: 28px;
+    height: 28px;
+  }
+  .mj .myrow .tile,
+  .mj .myrow.tight .tile {
+    height: 27px;
+  }
+  .mj .myrow .tile .mg {
+    font-size: 15px;
+  }
+  .mj .myrow .tile .mn {
+    font-size: 6px;
+  }
+  .actions .btn {
+    padding: 7px 13px;
+    font-size: 14px;
+  }
+}
+
+/* 矮屏下的麻将：中间那块绒面是吃高度的大头，牌河还空着就能占掉半屏。
+   小屏给它封顶，牌墙数字也收一号，剩下的高度留给手牌和按钮 */
+@media (max-height: 700px) {
+  .mj .mj-pool {
+    gap: 6px;
+    margin: 2px 4px;
+    max-height: 210px;
+  }
+  .mj .mj-pool .wal {
+    padding: 5px 16px 4px;
+  }
+  .mj .mj-pool .wal b {
+    font-size: 24px;
+  }
+  .mj .priver.opp .tiles {
+    max-height: 62px;
+  }
+  .mj > .priver.mine {
+    max-height: 66px;
+  }
+}
+@media (max-height: 620px) {
+  .mj .mj-pool {
+    max-height: 168px;
+  }
+  .mj .mj-pool .wal b {
+    font-size: 21px;
+  }
+  .mj .priver.opp .tiles {
+    max-height: 54px;
+  }
+}
+/* 窄屏顶栏：玩法名一排写不下就缩字号，别折成两行白占高度 */
+@media (max-width: 360px) {
+  .game .h1,
+  .game h1,
+  .topbar .h1 {
+    font-size: 17px;
+  }
+}
+
+/* 更矮 + 四人局叫分阶段：牌力参考条、提示、桌心各再收一点，
+   否则 320×568 上一手 25 张牌再加两行文字就顶出屏幕 */
+@media (max-height: 620px) {
+  .ddz .felt {
+    min-height: 38px;
+  }
+  .ddz-me .pwbar {
+    height: 14px;
+    min-height: 14px;
+  }
+  .ddz-me .pwbar .pnum {
+    height: 14px;
+    line-height: 14px;
+  }
+  .tip {
+    min-height: 14px;
+  }
+  .actions .btn {
+    padding: 6px 12px;
+  }
+  .chatbar .btn {
+    padding: 6px 12px;
+  }
+}
+
+/* 320 宽的屏幕上四个叫分按钮差几像素就会折成「3+1」两行，
+   多出来的那一行正好把页面顶出屏幕。收窄按钮内边距，保证一排四个 */
+@media (max-height: 620px) {
+  .actions {
+    gap: 6px;
+  }
+  .actions .btn {
+    padding: 6px 9px;
+  }
+}
+
+/* 叫分/加倍按钮是圆角胶囊（.ddz .btn.round 自带 10px 20px 内边距），
+   只压 .actions .btn 会被它盖掉；这条按同等特异性往后压，四个按钮才能排成一行 */
+@media (max-height: 620px) {
+  .ddz .actions .btn.round {
+    padding: 7px 13px;
+    font-size: 14px;
+  }
+  .ddz .actions {
+    gap: 6px;
+  }
 }
