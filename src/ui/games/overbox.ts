@@ -2,8 +2,14 @@
  *  只由各游戏的 render 调用，phase 回到进行中时自动撤掉。 */
 
 /** 玩家主动点了「看看棋盘」关掉的那些：本局内别再自己弹回来，
- *  否则聊天、延迟之类的重绘一发生，结算层又盖上来，牌面根本看不全。 */
-const dismissed = new Set<string>();
+ *  否则聊天、延迟之类的重绘一发生，结算层又盖上来，牌面根本看不全。
+ *  记在桌上（Table.ovDismissed），换桌/开下一局就自动忘掉。 */
+function dismissedOf(c: any): Set<string> {
+  const t = c?.table;
+  if (t && t.ovDismissed instanceof Set) return t.ovDismissed;
+  return fallback;
+}
+const fallback = new Set<string>();
 
 export function showOver(
   key: string,
@@ -16,6 +22,7 @@ export function showOver(
   /** 我赢了/和了：标题换金色，输了用白字，不用自己读文字判 */
   win = false,
 ) {
+  const dismissed = dismissedOf(c);
   if (dismissed.has(key)) return;
   if (document.querySelector(`[data-over="${key}"]`)) return;
   const canAgain = c.table.mode !== 'guest';
@@ -36,7 +43,7 @@ export function showOver(
     const t = e.target as HTMLElement;
     if (t.hasAttribute('data-again')) {
       div.remove();
-      dismissed.delete(key);
+      dismissedOf(c).delete(key);
       c.table.restart({ seed: (Date.now() % 100000) + 7, seats: c.table.seats.length, opts: {} });
     } else if (t.hasAttribute('data-close')) {
       // 收成右下角一颗小按钮，而不是整个删掉：
@@ -59,6 +66,6 @@ export function totLine(c: any) {
 }
 
 export function clearOver(key: string) {
-  dismissed.delete(key);
+  fallback.delete(key);
   document.querySelectorAll(`[data-over="${key}"]`).forEach((n) => n.remove());
 }

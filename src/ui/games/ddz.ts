@@ -557,6 +557,8 @@ function overlay(el: HTMLElement, c: Ctx, v: any) {
   const div = document.createElement('div');
   div.className = 'overlay';
   div.dataset.ddzover = '1';
+  // 和棋类/麻将统一：结算层都带 data-over，clearOver 与测试脚本认同一套标记
+  div.dataset.over = 'ddz';
   // 底部按钮先于结算层渲染出来，这里挂载完就把重复的那个撤掉
   el.querySelector('.actions [data-again]')?.remove();
   div.innerHTML = `<div class="card2 ddzover">

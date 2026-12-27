@@ -443,12 +443,12 @@ export function renderMj(el: HTMLElement, c: Ctx) {
     };
 
   if (v.phase !== 'over') {
-    // 重开一局后清掉上一局的结算层
+    // 重开一局（或换桌）后清掉上一局的结算层，并且一定要放开「本局已弹过」的锁：
+    // 收起结算层是把它从页面上删掉，DOM 里就查不到了，以前靠 DOM 判断会漏复位，
+    // 结果退出再开一局打到结束，结算层再也不出来了
     const old = document.querySelector('[data-mjover]');
-    if (old) {
-      old.remove();
-      shownOver = false;
-    }
+    if (old) old.remove();
+    shownOver = false;
   }
   if (hiOn >= 0 && !(renderMj as any)._hiT) {
     // 到点自己把高亮摘掉，不必等下一次摸打

@@ -85,6 +85,10 @@ export class Table {
   rtt: number | null = null;
   error = '';
   connected = true;
+  /** 玩家点「看看棋盘」收起过的结算层（按游戏名记）。
+   *  挂在桌上而不是模块全局：退房开新桌后要能重新弹，不然结算层永远不出现了 */
+  readonly ovDismissed = new Set<string>();
+
   /** 托管节奏：棋类步数多，走得更利索一点 */
   private fastMs() {
     const id = this.def?.id;
@@ -625,6 +629,7 @@ export class Table {
     if (!this.def) return;
     this.cfg = cfg;
     this.session = new Session(this.def, cfg);
+    this.ovDismissed.clear();
     this.log = this.session.log.slice();
     this.bcast({ k: 'go', gameId: this.def.id, cfg, seats: this.seats });
     this.schedule();
