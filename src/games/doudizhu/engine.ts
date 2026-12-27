@@ -637,13 +637,13 @@ export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
       const li = st.landlord;
       const lwin = st.winner === li;
       let mult = st.mult * Math.pow(2, st.bombs);
-      if ((st.ming || []).some((x) => x)) mult *= 2; // 明牌全局翻倍
       const spring = isSpring(lwin, st.played, st.farmerPlayed);
       if (lwin && st.farmerPlayed === 0) mult *= 2; // 春天
       if (!lwin && st.played <= 1) mult *= 2; // 反春天
       st.finalMult = mult;
       st.spring = spring;
-      const dblOf = (s: number) => (st.dbl[s] ? 2 : 1);
+      // 加倍与明牌都只翻「自己那一份」，不牵动其他玩家的倍数
+      const dblOf = (s: number) => (st.dbl[s] ? 2 : 1) * (st.ming[s] ? 2 : 1);
       st.result = [];
       const liMul = mult * dblOf(li);
       let liScore = 0;

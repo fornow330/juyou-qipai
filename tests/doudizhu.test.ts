@@ -70,7 +70,7 @@ describe('斗地主', () => {
         const st: any = s.state;
         const mult: number = st.finalMult;
         const li = st.landlord;
-        const dm = (x: number) => (st.dbl[x] ? 2 : 1);
+        const dm = (x: number) => (st.dbl[x] ? 2 : 1) * (st.ming[x] ? 2 : 1);
         let liScore = 0;
         for (const r of st.result) {
           if (r.seat === li) continue;
@@ -79,6 +79,36 @@ describe('斗地主', () => {
         }
         expect(st.result.find((r: any) => r.seat === li).score).toBe(liScore);
         expect(Math.abs(liScore)).toBeGreaterThanOrEqual(unit * mult);
+        expect(st.result.reduce((a: number, r: any) => a + r.score, 0)).toBe(0);
+      }
+    }
+  }, 60000);
+  it('明牌只翻自己那一份，不牵动其他玩家', () => {
+    for (const def of [doudizhu3, doudizhu4]) {
+      for (let g = 0; g < 10; g++) {
+        const s = new Session(def, { seed: 4100 + g, seats: def.min, opts: {} });
+        let mingSeat = -1;
+        let n = 0;
+        while (s.ask && n++ < 3000) {
+          const a: any = s.ask;
+          if (a.t === 'dbl') {
+            const cur: any = s.state;
+            if (mingSeat < 0 && a.seat !== cur.landlord) {
+              mingSeat = a.seat;
+              s.answer(2); // 加倍并明牌
+            } else s.answer(0);
+          } else s.answer(def.ai(s.state, a));
+        }
+        const st: any = s.state;
+        expect(mingSeat).toBeGreaterThanOrEqual(0);
+        expect(st.ming[mingSeat]).toBe(1);
+        // finalMult（基础倍数）里不该再含明牌那一档
+        expect(st.finalMult).toBe(st.mult * Math.pow(2, st.bombs) * (st.spring ? 2 : 1));
+        const dbl = (x: number) => (st.dbl[x] ? 2 : 1) * (st.ming[x] ? 2 : 1);
+        for (const r of st.result) {
+          if (r.seat === st.landlord) continue;
+          expect(Math.abs(r.score)).toBe(st.finalMult * dbl(st.landlord) * dbl(r.seat));
+        }
         expect(st.result.reduce((a: number, r: any) => a + r.score, 0)).toBe(0);
       }
     }

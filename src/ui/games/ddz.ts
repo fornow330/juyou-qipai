@@ -132,8 +132,16 @@ const dblBreak = (v: any, c: Ctx) => {
   const parts: string[] = [];
   (v.dbl || []).forEach((x: number, s: number) => {
     if (!x) return;
-    const nm = s === v.mySeat ? '你' : c.table.seats[s]?.name || `座位${s}`;
-    parts.push(`${nm}${s === v.landlord ? '（地主）' : ''}加倍 ×2`);
+    const nm = s === c.mySeat ? '你' : c.table.seats[s]?.name || `座位${s}`;
+    const lord = s === v.landlord ? '（地主）' : '';
+    const ming = v.ming && v.ming[s];
+    parts.push(`${nm}${lord}${ming ? '加倍并明牌 ×4' : '加倍 ×2'}`);
+  });
+  // 理论上明牌必带加倍，这里兜一手：只明牌没加倍的人也单独记一笔
+  (v.ming || []).forEach((x: number, s: number) => {
+    if (!x || (v.dbl && v.dbl[s])) return;
+    const nm = s === c.mySeat ? '你' : c.table.seats[s]?.name || `座位${s}`;
+    parts.push(`${nm}${s === v.landlord ? '（地主）' : ''}明牌 ×2`);
   });
   return parts.join(' · ');
 };
@@ -147,7 +155,6 @@ const multBreak = (v: any) => {
   const chain = [
     `叫分 ${base}`,
     boom > 1 ? `炸弹 ×${boom}` : '',
-    (v.ming || []).some((x: number) => x) ? '明牌 ×2' : '',
     v.spring ? (lwinSpring(v) ? '春天 ×2' : '反春天 ×2') : '',
   ]
     .filter(Boolean)
@@ -156,13 +163,15 @@ const multBreak = (v: any) => {
 };
 
 const lwinSpring = (v: any) => v.result && v.result.some((r: any) => r.seat === v.landlord && r.score > 0);
-const totalMult = (v: any) => {
-  const mingOn = (v.ming || []).some((x: number) => x) ? 2 : 1;
-  const base = (v.mult ?? 1) * Math.pow(2, v.bombs || 0) * mingOn;
+const totalMult = (v: any, mySeat: number) => {
+  const base = (v.mult ?? 1) * Math.pow(2, v.bombs || 0);
   if (v.phase === 'over') return v.finalMult ?? 1;
-  const liDouble = v.dbl && v.landlord >= 0 && v.dbl[v.landlord] ? 2 : 1;
-  const meDouble = v.dbl && v.dbl[v.mySeat] ? 2 : 1;
-  return base * liDouble * meDouble;
+  // 加倍/明牌只翻本人那一份；我就是地主时不能把自己的加倍再乘一遍
+  const multOf = (s: number) =>
+    (v.dbl && s >= 0 && v.dbl[s] ? 2 : 1) * (v.ming && s >= 0 && v.ming[s] ? 2 : 1);
+  const li = v.landlord >= 0 ? multOf(v.landlord) : 1;
+  const me = v.landlord >= 0 && mySeat === v.landlord ? 1 : multOf(mySeat);
+  return base * li * me;
 };
 
 /** 一个座位：头像 + 名字 + 剩几张 + 地主帽 + 动作气泡 */
@@ -412,7 +421,7 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
     return `<div class="ccell${left === 0 ? ' zero' : ''}"><span>${lbl(r)}</span><b>${left}</b></div>`;
   }).join('');
 
-  const mult = totalMult(v);
+  const mult = totalMult(v, c.mySeat);
   el.innerHTML = `<div class="ddz">
     <div class="ddz-top">
       <div class="bot"><span class="tagx">底牌</span><span class="botc">${botCards}</span></div>
