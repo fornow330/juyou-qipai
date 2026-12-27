@@ -3180,9 +3180,12 @@ input.txt::placeholder {
     max-width: calc((100dvh - 160px) * 0.9);
     margin: 0 auto;
   }
+  /* 军棋是 5×12 的瘦长盘：按高度封顶会只算出 90 来像素宽，格子连带「司令」两个字一起挤爆。
+     横屏给它按宽度定尺寸，格子才装得下字，纵向超出的部分让人滚一下 */
   .jq {
-    height: min(100%, calc(100dvh - 170px));
-    max-width: calc((100dvh - 170px) * 5 / 12);
+    height: auto;
+    width: min(300px, calc(100vw - 32px));
+    max-width: calc(100vw - 32px);
     margin: 0 auto;
   }
   /* 横屏时底部只剩一条窄边，聊天/规则那排按钮和手牌别再各占一行 */
