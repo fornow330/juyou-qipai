@@ -21,6 +21,25 @@ describe('军棋', () => {
     const black = legalMoves(st, 1).filter((m) => m.from === cell(1, 0));
     expect(black.length).toBe(0); // 军旗本来就不能动
   });
+  it('大本营是安全区：对方大本营里的地雷打不到，军旗能夺', () => {
+    const g: any = create({ seed: 11, seats: 2, opts: {} });
+    const st: any = g.state;
+    st.phase = 'play';
+    st.pieces = [
+      // 红方一个师长紧贴黑方大本营，黑方两个大本营分别是地雷和军旗
+      { o: 0, t: T.Shizhang, c: cell(1, 1), dead: false, rev: false },
+      { o: 0, t: T.Junqi, c: cell(1, 11), dead: false, rev: false },
+      { o: 1, t: T.Dilei, c: cell(1, 0), dead: false, rev: false },
+      { o: 1, t: T.Junqi, c: cell(3, 0), dead: false, rev: false },
+    ];
+    const ms = legalMoves(st, 0);
+    expect(ms.some((m) => m.to === cell(1, 0))).toBe(false); // 打死不了大本营里的雷
+    // 军旗那一格能打：先把它挪到与师长相邻的位置再看
+    st.pieces[3].c = cell(1, 0);
+    st.pieces[2].c = cell(3, 0);
+    const ms2 = legalMoves(st, 0);
+    expect(ms2.some((m) => m.to === cell(1, 0))).toBe(true); // 军旗能被夺
+  });
   it('布局合法：25 子、都在自己半边、军旗在大本营', () => {
     for (let s = 0; s < 2; s++)
       for (let i = 0; i < 20; i++) {

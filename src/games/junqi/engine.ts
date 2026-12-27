@@ -202,6 +202,8 @@ function dests(st: JqState, p: Piece): number[] {
     const q = at(st, c);
     if (q && q.o === p.o) return false;
     if (isCamp(c) && q) return false; // 行营只能一人
+    // 大本营是安全区：里面的子（除军旗）谁都打不到，军旗被攻到即被夺
+    if (q && q.o !== p.o && isHQ(c) && q.t !== T.Junqi) return false;
     if (hqOf(p.o).includes(c)) return false; // 自己的大本营进不去（进去就出不来了）
     return true;
   };
