@@ -10,8 +10,10 @@ import { Session, type GameCfg, type GameDef } from '../core/session';
 const PREFIX = 'qipai1-';
 export const TURN_MS = 40000; // 轮到你一步的等待时间
 export const AI_DELAY = 700; // 电脑思考的假延迟
-/** 托管时不再装「像人在想」：连着走一步一个 700ms，一局象棋上百步要三分钟以上 */
+/** 托管时不再装「像人在想」：连着走一步一个 700ms，一局象棋上百步要三分钟以上。
+ *  棋类一局动辄两三百步，再压一档才不会看着像卡住。 */
 const AI_FAST = 320;
+const AI_FAST_BOARD = 240;
 /** 心跳 4 秒一次，断了 14 秒（连着三拍没回话）就当掉线，交给电脑。
  *  以前只等 PeerJS 的 close：手机直接关页面、断网时这条 close 往往很久才来甚至不来，
  *  房主就只能每步死等 40 秒兜底，一局被拖成十几分钟。 */
@@ -83,6 +85,12 @@ export class Table {
   rtt: number | null = null;
   error = '';
   connected = true;
+  /** 托管节奏：棋类步数多，走得更利索一点 */
+  private fastMs() {
+    const id = this.def?.id;
+    return id === 'xiangqi' || id === 'junqi' ? AI_FAST_BOARD : AI_FAST;
+  }
+
   /** 房主/单机：每步的截止时间（毫秒时间戳） */
   deadline = 0;
   private ls: (() => void)[] = [];
@@ -234,16 +242,16 @@ export class Table {
     if (this.mode === 'guest') {
       // 托管中的客人：自己替自己走一步再报给房主（不托管就等玩家点）
       if (this.tut && s.ask.seat === this.mySeat) {
-        this.deadline = Date.now() + AI_FAST;
-        this.timer = setTimeout(() => this.tutStep(), AI_FAST);
+        this.deadline = Date.now() + this.fastMs();
+        this.timer = setTimeout(() => this.tutStep(), this.fastMs());
       }
       return;
     }
     const a = s.ask;
     // 托管：把自己的座位当电脑座，走完继续
     if (this.mode !== 'local' && this.tut && a.seat === this.mySeat) {
-      this.deadline = Date.now() + AI_FAST;
-      this.timer = setTimeout(() => this.autoStep(), AI_FAST);
+      this.deadline = Date.now() + this.fastMs();
+      this.timer = setTimeout(() => this.autoStep(), this.fastMs());
       return;
     }
     if (this.mode === 'local') {
@@ -258,7 +266,7 @@ export class Table {
       this.deadline = 0;
       return;
     }
-    const wait = ai ? (this.tut ? AI_FAST : AI_DELAY) : Math.max(0, s.lastAt + TURN_MS - Date.now());
+    const wait = ai ? (this.tut ? this.fastMs() : AI_DELAY) : Math.max(0, s.lastAt + TURN_MS - Date.now());
     this.deadline = Date.now() + wait;
     this.timer = setTimeout(() => this.autoStep(), wait);
   }

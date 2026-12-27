@@ -2834,3 +2834,24 @@ input.txt::placeholder {
 .pill.tot {
   color: #ffd36b;
 }
+
+/* ---------- 麻将听牌行：直接点一下就打出，后缀标「胡了是几番」 ---------- */
+.mj .tingrow .tg[data-disc] {
+  cursor: pointer;
+  transition: transform 0.12s, background 0.12s;
+}
+.mj .tingrow .tg[data-disc]:hover {
+  background: rgba(232, 197, 106, 0.26);
+}
+.mj .tingrow .tg[data-disc]:active {
+  transform: scale(0.95);
+}
+.mj .tingrow .tg em {
+  font-style: normal;
+  font-size: 9px;
+  margin-left: 4px;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: rgba(126, 240, 160, 0.2);
+  color: #9df5b8;
+}

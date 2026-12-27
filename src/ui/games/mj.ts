@@ -1,6 +1,6 @@
 import { esc } from '../esc';
 import type { Ctx } from '../app';
-import { SUITS, suitOf, tileName, tingOf } from '../../games/mahjong/engine';
+import { SUITS, fanOf, suitOf, tileName, tingOf } from '../../games/mahjong/engine';
 import { pseat } from './seat';
 import { sfxClack, sfxHu, sfxLose, sfxPass, sfxStep, sfxWin } from '../sfx';
 import { recordOnce, recText } from '../record';
@@ -173,6 +173,8 @@ export function renderMj(el: HTMLElement, c: Ctx) {
   /* 进张提示：轮到自己出牌时，把「打掉这张之后能听哪几张」算出来。
      血流成河一个人可能胡好几把，听牌是后面还能再胡的依据，比单纯看番值更实用。 */
   const tingMap = new Map<number, number[]>();
+  /** 每种打法对应「胡了是几番」（点炮口径，自摸再 +1） */
+  const tingFan = new Map<number, number>();
   /** 场上已经露出来的张数：自己手牌 + 四家牌河 + 四家副露。
    *  听口还剩几张比「听什么」更要紧——同一张被碰了三张，听着也是死听。 */
   const seen = new Array(27).fill(0) as number[];
@@ -184,7 +186,7 @@ export function renderMj(el: HTMLElement, c: Ctx) {
       for (const m of ms) seen[m.tile] += m.t === 'peng' ? 3 : 4;
     const melds = v.melds[me] || [];
     const kinds = Array.from(new Set(hand[0] === undefined ? [] : hand));
-    const cand: { k: number; outs: number[]; left: number }[] = [];
+    const cand: { k: number; outs: number[]; left: number; fan: number }[] = [];
     for (const k of kinds) {
       if (suitOf(k) === v.missing[me]) continue;
       // 打掉一张剩 3n+1 张，才是 tingOf 认的「听牌形」
@@ -196,12 +198,21 @@ export function renderMj(el: HTMLElement, c: Ctx) {
       seen[k]--;
       const left = outs.reduce((a, t) => a + leftOf(t), 0);
       seen[k]++;
-      cand.push({ k, outs, left });
+      // 每种听口胡了是几番：点炮算（自摸另 +1 番，这里只作强弱参考）
+      let fan = 0;
+      for (const t of outs) {
+        const f = fanOf(h2, melds, false, false, false, t).fan;
+        if (f > fan) fan = f;
+      }
+      cand.push({ k, outs, left, fan });
     }
     // 听得多的排前面：实战里就是在比「哪张打完听口最宽」
     cand
       .sort((a, b) => b.left - a.left || a.outs.length - b.outs.length)
-      .forEach((x) => tingMap.set(x.k, x.outs));
+      .forEach((x) => {
+        tingMap.set(x.k, x.outs);
+        tingFan.set(x.k, x.fan);
+      });
   }
   const queNow = v.missing[me] >= 0 ? v.missing[me] : -1;
   // 手牌按牌面排序显示，但选择记的是原始下标，所以三张一样的牌能各选各的
@@ -276,9 +287,9 @@ export function renderMj(el: HTMLElement, c: Ctx) {
               .slice(0, 4)
               .map(
                 ([k, l]) =>
-                  `<span class="tg">打${tileName(k)} → 听 ${l
+                  `<span class="tg" data-disc="${k}" title="点一下直接打这张">打${tileName(k)} → 听 ${l
                     .map((x) => `${tileName(x)}<i>剩${leftOf(x)}</i>`)
-                    .join(' ')}</span>`,
+                    .join(' ')} · <em>${tingFan.get(k) || 1}番</em></span>`,
               )
               .join('')}${
               tingMap.size > 4 ? `<span class="tg more">还有 ${tingMap.size - 4} 种打法</span>` : ''
@@ -386,6 +397,18 @@ export function renderMj(el: HTMLElement, c: Ctx) {
         c.answer({ a: 'discard', t });
         return;
       }
+    };
+  });
+  // 听牌行直接点就打出：省得在十四张里找同一张
+  el.querySelectorAll('[data-disc]').forEach((n) => {
+    (n as HTMLElement).onclick = () => {
+      const t = Number((n as HTMLElement).dataset.disc);
+      const que = v.missing[me];
+      if (que >= 0 && suitOf(t) !== que && hand.some((x) => suitOf(x) === que)) {
+        c.toast(`定缺后要先打完${SUITS[que]}`);
+        return;
+      }
+      c.answer({ a: 'discard', t });
     };
   });
   const sw = el.querySelector('[data-swap]') as HTMLElement | null;

@@ -387,3 +387,28 @@ describe('超时托管', () => {
     expect(seen).toBeGreaterThan(0);
   });
 });
+
+describe('麻将·算番', () => {
+  it('点炮胡要把那张牌算进手牌，否则七对/根会少算', () => {
+    // 六对 + 单张 5万，点炮补一张 5万 → 七对
+    const hand = [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6];
+    const withTile = fanOf(hand, [], false, false, false, 6);
+    expect(withTile.names).toContain('七对');
+    const without = fanOf(hand, [], false, false, false);
+    expect(without.names).not.toContain('七对');
+  });
+
+  it('自摸比点炮多一番，杠上花/抢杠各再 +1', () => {
+    const hand = [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6];
+    const base = fanOf(hand, [], false, false, false, 6).fan;
+    expect(fanOf(hand, [], true, false, false, 6).fan).toBe(base + 1);
+    expect(fanOf(hand, [], true, true, false, 6).fan).toBe(base + 2);
+    expect(fanOf(hand, [], false, false, true, 6).fan).toBe(base + 1);
+  });
+
+  it('明细各项相加等于总番', () => {
+    const hand = [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6];
+    const r = fanOf(hand, [], true, false, false);
+    expect(r.items.reduce((a, x) => a + x.add, 0)).toBe(r.fan);
+  });
+});

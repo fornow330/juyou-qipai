@@ -322,3 +322,52 @@ describe('超时托管', () => {
     }
   });
 });
+
+describe('斗地主·两副牌牌型', () => {
+  it('5~8 张同点都算炸弹，张数多的压张数少的', () => {
+    expect(detect([3, 3, 3, 3, 3])?.k).toBe('bomb');
+    expect(detect([3, 3, 3, 3, 3, 3, 3, 3])?.k).toBe('bomb');
+    expect(detect([3, 3, 3, 3, 3])?.n).toBe(5);
+    // 六张 3 压五张 A
+    expect(beats({ k: 'bomb', main: 14, len: 1, n: 5 }, { k: 'bomb', main: 3, len: 1, n: 6 })).toBe(true);
+    // 同样张数比点数
+    expect(beats({ k: 'bomb', main: 14, len: 1, n: 5 }, { k: 'bomb', main: 3, len: 1, n: 5 })).toBe(false);
+    // 炸弹压普通牌，普通牌压不动炸弹
+    expect(beats({ k: 'pair', main: 15, len: 1, n: 2 }, { k: 'bomb', main: 3, len: 1, n: 4 })).toBe(true);
+    expect(beats({ k: 'bomb', main: 3, len: 1, n: 4 }, { k: 'pair', main: 15, len: 1, n: 2 })).toBe(false);
+  });
+
+  it('两副牌的王炸＝四张王，两张同样的王只是对子', () => {
+    expect(detect([16, 16, 17, 17])?.k).toBe('rocket');
+    expect(detect([16, 16])?.k).toBe('pair');
+    expect(detect([16, 17])?.k).toBe('rocket');
+    // 王炸最大，四张 2 也压不住
+    expect(beats({ k: 'bomb', main: 15, len: 1, n: 4 }, { k: 'rocket', main: 17, len: 1, n: 4 })).toBe(true);
+    expect(beats({ k: 'rocket', main: 17, len: 1, n: 4 }, { k: 'bomb', main: 15, len: 1, n: 4 })).toBe(false);
+  });
+
+  it('飞机带单/带对只在张数对得上时成立', () => {
+    // 333444 + 7 9 = 飞机带单
+    expect(detect([3, 3, 3, 4, 4, 4, 7, 9])?.k).toBe('plane1');
+    // 333444 + 77 99 = 飞机带对
+    expect(detect([3, 3, 3, 4, 4, 4, 7, 7, 9, 9])?.k).toBe('plane2');
+    // 张数不对就当不成飞机
+    expect(detect([3, 3, 3, 4, 4, 4, 7])).toBeNull();
+    // 2 不能进飞机
+    expect(detect([14, 14, 14, 15, 15, 15])).toBeNull();
+  });
+
+  it('四带二：两单或一对，带三张不认', () => {
+    expect(detect([9, 9, 9, 9, 3, 5])?.k).toBe('four1');
+    expect(detect([9, 9, 9, 9, 3, 3])?.k).toBe('four1');
+    expect(detect([9, 9, 9, 9, 3, 3, 5, 5])?.k).toBe('four2');
+    expect(detect([9, 9, 9, 9, 3, 5, 6])).toBeNull();
+  });
+
+  it('顺子到 A 为止，2 和王不进顺子/连对', () => {
+    expect(detect([10, 11, 12, 13, 14])?.k).toBe('straight');
+    expect(detect([11, 12, 13, 14, 15])).toBeNull();
+    expect(detect([13, 13, 14, 14, 15, 15])).toBeNull();
+    expect(detect([3, 4, 5, 6])).toBeNull(); // 四张不成顺
+  });
+});
