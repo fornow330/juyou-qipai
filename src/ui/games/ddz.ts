@@ -134,21 +134,23 @@ const multBreak = (v: any) => {
   const base = v.mult ?? 1;
   const unit = (v.seats ?? 3) - 1;
   const boom = Math.pow(2, v.bombs || 0);
-  // 「每家 1 份」是份数不是倍数，塞进乘法链里会写成 3 × 2 = 3，改成末尾的一句话说明
+  // 只列「倍数是怎么来的」，总倍数由上面那行大字给，别在这里再算一遍同样的等式
   const chain = [
     `叫分 ${base}`,
-    boom > 1 ? `炸弹 ×${boom}` : '',
+    boom > 1 ? `炸弹 ${v.bombs} 个 ×${boom}` : '',
     v.spring ? (lwinSpring(v) ? '春天 ×2' : '反春天 ×2') : '',
   ]
     .filter(Boolean)
-    .join(' × ');
-  return `${chain} = ×${v.finalMult ?? 1}` + (unit > 1 ? `，地主对各 ${unit} 家算一份` : '');
+    .join(' · ');
+  // 「每家 1 份」是份数不是倍数，塞进乘法链里会写成 3 × 2 = 3，改成末尾一句话
+  return chain + (unit > 1 ? `　与 ${unit} 家分别结算` : '');
 };
 
 const lwinSpring = (v: any) => v.result && v.result.some((r: any) => r.seat === v.landlord && r.score > 0);
 const totalMult = (v: any, mySeat: number) => {
   const base = (v.mult ?? 1) * Math.pow(2, v.bombs || 0);
-  if (v.phase === 'over') return v.finalMult ?? 1;
+  // 顶栏这一颗数字里的「我」必须一直算同一份：原先一进来结算就换成底分倍数，
+  // 桌上明明打着 ×12，结算一弹出来顶栏缩成 ×6，看着像结算算错了。
   // 加倍/明牌只翻本人那一份；我就是地主时不能把自己的加倍再乘一遍
   const multOf = (s: number) =>
     (v.dbl && s >= 0 && v.dbl[s] ? 2 : 1) * (v.ming && s >= 0 && v.ming[s] ? 2 : 1);
@@ -578,7 +580,7 @@ function overlay(el: HTMLElement, c: Ctx, v: any) {
           }</span></div>`
         : ''
     }
-    <div class="obig"><i>基础</i>×${v.finalMult ?? 1}</div>
+    <div class="obig"><i>我这份</i>×${totalMult(v, c.mySeat)}</div>
     <div class="ofx">${multBreak(v)}${
       v.dbl && v.dbl.some((x: number) => x) ? '<br>' + dblBreak(v, c) : ''
     }</div>
