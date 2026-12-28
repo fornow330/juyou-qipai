@@ -9,7 +9,8 @@ import { PIECE_TXT, START, colorOf, idx, legalMoves, typeOf } from '../../games/
 let xsel = -1;
 /** 棋谱是否摊开：默认摊开（象棋不带记谱等于走完就忘），但收起后必须记得住，
  *  否则每走一步重绘又自己弹回来，那个「▾」点了跟没点一样 */
-let notesOpen = true;
+// 棋谱默认收起：一展开就是几百像素，小屏和横屏会被顶出屏幕外，棋盘之外的内容全要滚
+let notesOpen = false;
 let lastQid = -1;
 /** 上一帧渲染的是哪一局：重开一局 Session 会换新对象，借此清掉已选中的棋子 */
 let lastSession: any = null;

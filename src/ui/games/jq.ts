@@ -226,7 +226,8 @@ export function renderJq(el: HTMLElement, c: Ctx) {
       let inner = '';
       if (setup && myCells.has(i)) {
         const t = layMap.get(i);
-        if (t) inner = `<div class="p ${pick === i ? 'sel' : ''}">${T_NAME[t]}</div>`;
+        // data-s 是单字简称：横屏棋盘窄，整名两个汉字挤不下，CSS 在横屏时改用它
+        if (t) inner = `<div class="p ${pick === i ? 'sel' : ''}" data-s="${T_NAME[t][0]}"><span class="pt">${T_NAME[t]}</span></div>`;
       } else if (piece) {
         const hidden = piece.hidden || !piece.t;
         const mine = piece.o === c.mySeat;
@@ -235,9 +236,8 @@ export function renderJq(el: HTMLElement, c: Ctx) {
         // 亮明的敌子挂个「敌」角标：整盘都是同形状的小方块，光靠底色分敌我，
         // 残局里混在一起容易把自己的子和对手亮出来的子数串
         const tag = !mine && !hidden ? '<i class="fk">敌</i>' : '';
-        inner = `<div class="p ${mine ? '' : 'foe'} ${sel === i ? 'sel' : ''}">${tag}${
-          hidden ? '?' : T_NAME[piece.t] || '?'
-        }</div>`;
+        const label = hidden ? '?' : T_NAME[piece.t] || '?';
+        inner = `<div class="p ${mine ? '' : 'foe'} ${sel === i ? 'sel' : ''}" data-s="${label[0]}">${tag}<span class="pt">${label}</span></div>`;
       } else if (targets.includes(i)) {
         cls.push('move');
       }

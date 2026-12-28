@@ -479,7 +479,9 @@ input.txt::placeholder {
   color: #222;
   display: grid;
   place-items: center;
-  font-size: clamp(13px, 4.4vw, 22px);
+  /* 用 vh 不用 vw：横屏时视口很宽、棋盘却被限高缩到两百来像素，按 vw 算字不会缩，
+     棋子会顶出格子互相压成一团。棋盘高度跟着视口高度走，字跟着 vh 走就对得上 */
+  font-size: clamp(10px, 3.8vh, 22px);
   font-weight: 800;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3), inset 0 0 0 1.5px #b08c4f;
   z-index: 2;
@@ -2444,8 +2446,35 @@ input.txt::placeholder {
   height: 47px;
   margin-left: -14px;
 }
+/* 两副牌一次甩 13 张以上（连对、飞机带翅）时再压一档：
+   上面那档每张占 18px，17 张就要 320px，正好顶满 320 宽的手机把牌切掉半截 */
+.ddz .pcards.zd:has(.card:nth-child(13)) .card.zd {
+  width: 28px;
+  height: 41px;
+  margin-left: -17px;
+}
+.ddz .pcards.zd:has(.card:nth-child(13)) .card.zd .r {
+  font-size: 11px;
+}
+.ddz .pcards.zd:has(.card:nth-child(13)) .card.zd .s {
+  font-size: 9px;
+  top: 11px;
+}
+.ddz .pcards.zd:has(.card:nth-child(13)) .card.zd .big {
+  font-size: 15px;
+}
 .ddz .felt .playzone.live {
   justify-content: center;
+  flex-wrap: wrap;
+}
+/* 桌心是 flex 容器，牌那一行作为 flex 子项默认 min-width:auto、不肯收缩，
+   连对/飞机二十几张牌会直接把整页顶宽（320 宽的手机横向溢出、牌被切掉半截）。
+   允许它收到父宽以内，内部的 flex-wrap 才能真正换行 */
+.ddz .felt .playzone.live .pcards {
+  min-width: 0;
+  max-width: 100%;
+  /* 桌心那手默认是 nowrap（`.pcards.zd`），张数超过能压的极限时允许折行兜底 */
+  flex-wrap: wrap;
 }
 /* 只有换了一手才弹一下：托管自动出牌时每帧重画，动画跟着重播会让牌一直是半透明的 */
 .ddz .felt .playzone.live.fresh .pcards {
@@ -3180,13 +3209,81 @@ input.txt::placeholder {
     max-width: calc((100dvh - 160px) * 0.9);
     margin: 0 auto;
   }
-  /* 军棋是 5×12 的瘦长盘：按高度封顶会只算出 90 来像素宽，格子连带「司令」两个字一起挤爆。
-     横屏给它按宽度定尺寸，格子才装得下字，纵向超出的部分让人滚一下 */
-  .jq {
+  /* 象棋横屏：棋盘按视口高度顶满，子力差、提示、棋谱、悔棋挪到右边的空白里竖排，
+     否则底部那几行加起来比棋盘还高，悔棋按钮被顶到屏幕外 */
+  .tablewrap:has(> .center > .xq) {
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 10px;
+    padding: 6px 12px 2px;
+  }
+  .tablewrap:has(> .center > .xq) > .opps {
+    flex: 0 0 auto;
+    align-self: flex-start;
+  }
+  .tablewrap:has(> .center > .xq) > .center.fit {
+    flex: 0 0 auto;
     height: auto;
-    width: min(300px, calc(100vw - 32px));
-    max-width: calc(100vw - 32px);
-    margin: 0 auto;
+    justify-content: flex-start;
+  }
+  .tablewrap:has(> .center > .xq) > .center.fit > .xq {
+    height: calc(100dvh - 96px);
+    width: auto;
+    max-width: calc((100dvh - 96px) * 0.9);
+    margin: 0;
+  }
+  .tablewrap:has(> .center > .xq) > .mine {
+    flex: 1 1 auto;
+    min-width: 0;
+    justify-content: center;
+    text-align: left;
+  }
+  /* 军棋是 5×12 的瘦长盘，横屏时棋盘只占一百多像素宽、右边全是空。
+     早先按宽度给 300px，盘面高到 720px 整盘滚到屏外（实测 y=-408）；后来按高度封顶能看全，
+     但底部提示/阵亡/按钮还要再占一大截，仍得上下滚。
+     现在改成横向排布：棋盘贴左按视口高度定尺寸，提示和按钮挪到右侧空白里竖排，一屏放下。 */
+  .tablewrap:has(> .center > .jq) {
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 10px;
+    padding: 6px 12px 2px;
+  }
+  .tablewrap:has(> .center > .jq) > .opps {
+    flex: 0 0 auto;
+    align-self: flex-start;
+  }
+  .tablewrap:has(> .center > .jq) > .center.fit {
+    flex: 0 0 auto;
+    height: auto;
+    justify-content: flex-start;
+  }
+  .tablewrap:has(> .center > .jq) > .center.fit > .jq {
+    height: calc(100dvh - 112px);
+    width: auto;
+    max-width: calc((100dvh - 112px) * 5 / 12);
+    margin: 0;
+  }
+  .tablewrap:has(> .center > .jq) > .mine {
+    flex: 1 1 auto;
+    min-width: 0;
+    justify-content: center;
+    text-align: left;
+  }
+  .tablewrap:has(> .center > .jq) > .mine .actions {
+    justify-content: flex-start;
+  }
+  /* 格子窄到 20 多像素，两个汉字装不下就会竖着换行：横屏只用单字简称 */
+  .jq .p .pt {
+    display: none;
+  }
+  .jq .p::after {
+    content: attr(data-s);
+    font-size: clamp(10px, 3.6vh, 16px);
+    font-weight: 600;
   }
   /* 横屏时底部只剩一条窄边，聊天/规则那排按钮和手牌别再各占一行 */
   .chatbar {
@@ -3222,4 +3319,13 @@ input.txt::placeholder {
 .jq .c.rail .p {
   width: 82%;
   height: 80%;
+}
+
+/* 横屏矮屏（手机横过来）的斗地主：底牌行 + 对手行 + 桌心 + 提示 + 手牌 + 按钮加起来
+   比 390 还高一截，手牌下半截会被切在屏幕外。整块等比缩一点最省事——字号牌面一起收，
+   比例不变、不用逐行去抠，一屏就放得下了 */
+@media (orientation: landscape) and (max-height: 480px) {
+  .ddz {
+    zoom: 0.84;
+  }
 }
