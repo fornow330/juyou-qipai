@@ -347,7 +347,7 @@ export interface DzState {
   bid: number;
   /** 每人是否加倍：地主加倍全局翻倍，农民加倍只影响他自己那份 */
   dbl: number[];
-  /** 每人是否明牌：明牌的人手牌对所有人亮出，整局倍数再 ×2（多人明牌也只翻一次） */
+  /** 每人是否明牌：明牌的人手牌对所有人亮出，只翻他自己那一份（×2），别人不受影响 */
   ming: number[];
   phase: 'bid' | 'dbl' | 'play' | 'over';
   winner: number;

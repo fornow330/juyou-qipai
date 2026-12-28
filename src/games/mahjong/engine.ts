@@ -386,9 +386,8 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
     let cur = st.dealer;
     let claimed = true;
     while (st.wall.length > 0) {
-      // 血流成河：四家都胡过就收局——再摸下去没人能接炮，只剩空打牌墙。
-      // 用座位去重，因为同一家可以胡好几把（血流的核心就是能连胡）
-      if (new Set((st.wins || []).map((w) => w.seat)).size >= 4) break;
+      // 血流成河的规矩是牌墙摸完才收局：四家都胡过之后照样能接着摸、接着胡，
+      // 早收会把后面还能发生的自摸、杠上花全砍掉
       if (!claimed) {
         const t = st.wall.pop()!;
         st.lastDiscard = null;

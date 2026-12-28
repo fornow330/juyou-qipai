@@ -375,6 +375,19 @@ describe('定缺优先', () => {
   }, 60000);
 });
 
+describe('收局时机', () => {
+  it('血流成河一定打到牌墙摸完才收局', () => {
+    // 四家都胡过之后还能接着摸、接着胡，早收会把后面的自摸/杠上花砍掉
+    for (let seed = 1; seed <= 25; seed++) {
+      const s = new Session(mahjong, { seed, seats: 4, opts: {} });
+      let n = 0;
+      while (s.ask && n++ < 20000) (s as any).answer(mahjong.ai((s as any).state, s.ask));
+      expect(s.state.phase).toBe('over');
+      expect(s.state.wall.length).toBe(0);
+    }
+  }, 60000);
+});
+
 describe('重连重放', () => {
   it('用回答日志重放出来的局面与原来一致', () => {
     // 断线重连靠的就是这一条：房主把 log 发过去，客人 replay 一遍要能对上，

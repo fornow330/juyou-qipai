@@ -100,3 +100,30 @@ describe('乱答不至于把局面弄坏', () => {
     }
   }, 60000);
 });
+
+describe('重连重放（五款）', () => {
+  // 房主把种子+回答日志发给客人，客人重放一遍必须回到同一个局面，
+  // 否则重连回来的人看到的就变成另一局棋了
+  it('同种子同日志重放出来的局面一致', () => {
+    const cfgs: any[] = [
+      [doudizhu3, 3, { decks: 1 }],
+      [doudizhu4, 4, { decks: 2 }],
+      [junqi, 2, {}],
+      [xiangqi, 2, {}],
+      [mahjong, 4, {}],
+    ];
+    for (const [def, seats, opts] of cfgs) {
+      for (const seed of [11, 2024]) {
+        const s: any = new Session(def, { seed, seats, opts });
+        for (let i = 0; i < 80; i++) {
+          const a = s.ask;
+          if (!a) break;
+          s.answer(def.ai(s.state, a));
+        }
+        const r: any = Session.replay(def, { seed, seats, opts }, s.log);
+        expect(JSON.stringify(r.state)).toBe(JSON.stringify(s.state));
+        expect(r.ask ? r.ask.qid : -1).toBe(s.ask ? s.ask.qid : -1);
+      }
+    }
+  }, 30000);
+});
