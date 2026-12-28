@@ -18,6 +18,12 @@ import {
   ownCells,
   randomSetup,
 } from '../../games/junqi/engine';
+
+/* 横屏棋盘一格只有二十几像素，棋子要缩成单字。直接取名字第一个字会撞车：
+   「军长」和「军旗」都成了「军」，一盘上同时出现根本分不出哪个是旗。
+   这里给会撞的、以及取首字不直观的单独指定一个更好认的字。 */
+const SHORT: Record<string, string> = { 军长: '军', 军旗: '旗', 地雷: '雷', 炸弹: '炸', 司令: '司' };
+const shortOf = (name: string) => SHORT[name] ?? name[0] ?? '?';
 import { rng } from '../../core/rng';
 import { clearOver, showOver, totLine } from './overbox';
 import { recordOnce, recText } from '../record';
@@ -227,7 +233,7 @@ export function renderJq(el: HTMLElement, c: Ctx) {
       if (setup && myCells.has(i)) {
         const t = layMap.get(i);
         // data-s 是单字简称：横屏棋盘窄，整名两个汉字挤不下，CSS 在横屏时改用它
-        if (t) inner = `<div class="p ${pick === i ? 'sel' : ''}" data-s="${T_NAME[t][0]}"><span class="pt">${T_NAME[t]}</span></div>`;
+        if (t) inner = `<div class="p ${pick === i ? 'sel' : ''}" data-s="${shortOf(T_NAME[t])}"><span class="pt">${T_NAME[t]}</span></div>`;
       } else if (piece) {
         const hidden = piece.hidden || !piece.t;
         const mine = piece.o === c.mySeat;
@@ -237,7 +243,7 @@ export function renderJq(el: HTMLElement, c: Ctx) {
         // 残局里混在一起容易把自己的子和对手亮出来的子数串
         const tag = !mine && !hidden ? '<i class="fk">敌</i>' : '';
         const label = hidden ? '?' : T_NAME[piece.t] || '?';
-        inner = `<div class="p ${mine ? '' : 'foe'} ${sel === i ? 'sel' : ''}" data-s="${label[0]}">${tag}<span class="pt">${label}</span></div>`;
+        inner = `<div class="p ${mine ? '' : 'foe'} ${sel === i ? 'sel' : ''}" data-s="${shortOf(label)}">${tag}<span class="pt">${label}</span></div>`;
       } else if (targets.includes(i)) {
         cls.push('move');
       }

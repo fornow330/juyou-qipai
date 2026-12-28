@@ -102,7 +102,7 @@ describe('麻将', () => {
       }
     }
   }, 60000);
-  it('血流成河：胡了不退场，可以多次胡，四家都胡或牌墙摸完才收局', () => {
+  it('血流成河：胡了不退场，可以多次胡，一定打到牌墙摸完才收局', () => {
     let sawMulti = 0;
     let sawFull = 0;
     for (let i = 0; i < 25; i++) {
@@ -110,11 +110,9 @@ describe('麻将', () => {
       let n = 0;
       while (s.ask && n++ < 3000) s.answer(mahjong.ai(s.state, s.ask));
       expect(s.over).toBe(true);
-      // 没有人会被标成“已胡退出”
-      expect(s.state.out.every((x: boolean) => !x)).toBe(true);
-      // 收局只有两种：牌墙摸完，或者四家都胡过了（血流成河四家全胡即结束）
+      // 血流成河的收局条件只有一个：牌墙摸完（四家全胡也不提前收）
       const huSeats = new Set(s.state.wins.map((w: any) => w.seat));
-      expect(s.state.wall.length === 0 || huSeats.size === 4).toBe(true);
+      expect(s.state.wall.length).toBe(0);
       if (huSeats.size === 4) sawFull++;
       const per = [0, 1, 2, 3].map((k) => s.state.wins.filter((w: any) => w.seat === k).length);
       if (per.some((x) => x > 1)) sawMulti++;
@@ -307,6 +305,26 @@ describe('收局查花猪 / 查大叫', () => {
     expect(st.scores.reduce((a: number, b: number) => a + b, 0)).toBe(0);
     expect(st.ledger.some((l: any) => String(l.why).includes('花猪'))).toBe(false);
   });
+  it('结算账目必须自洽：总分归零、账本逐座位对上、每次胡都真能成牌', () => {
+    // 结算是最容易悄悄错的地方：多记一笔、少记一笔、番算错，界面上只是分数难看，
+    // 玩家对不出来。这里把「分从哪儿来」逐笔核一遍：ledger 加起来要等于最终分，
+    // 四家合起来必须是零和，每一次胡的牌型都必须真能成牌、分值必须等于 2^(番-1) 封顶 32。
+    for (let g = 0; g < 60; g++) {
+      const s = new Session(mahjong, { seed: 51000 + g * 17, seats: 4, opts: {} });
+      let n = 0;
+      while (s.ask && n++ < 6000) s.answer(mahjong.ai(s.state, s.ask));
+      const st: any = s.state;
+      expect(st.phase).toBe('over');
+      expect(st.scores.reduce((a: number, b: number) => a + b, 0)).toBe(0);
+      const by = [0, 0, 0, 0];
+      for (const e of st.ledger) by[e.seat] += e.d;
+      for (let k = 0; k < 4; k++) expect([k, by[k]]).toEqual([k, st.scores[k]]);
+      for (const w of st.wins) {
+        expect(w.points).toBe(Math.min(32, Math.pow(2, w.fan - 1)));
+        expect(canFormWin(w.tiles, st.melds[w.seat].length)).toBe(true);
+      }
+    }
+  }, 120000);
   it('血流成河：一家可以胡很多次，胡牌后还能接着打', () => {
     let best: any = null;
     for (let g = 1; g <= 40 && !best; g++) {

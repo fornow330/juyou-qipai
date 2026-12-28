@@ -44,7 +44,6 @@ export interface MjState {
   dir: 0 | 1 | 2; // 0 下家 1 对家 2 上家（换三张方向）
   lastDiscard: { seat: number; tile: number } | null;
   drawn: number;
-  out: boolean[];
   wins: WinInfo[];
   scores: number[];
   log: string[];
@@ -292,7 +291,6 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
     dir: 0,
     lastDiscard: null,
     drawn: -1,
-    out: [false, false, false, false],
     wins: [],
     ledger: [],
     reason: '',
@@ -643,14 +641,10 @@ export function endPenalties(st: MjState, log: (s: string) => void = () => {}) {
   }
 }
 
-function nextActive(st: MjState, cur: number): number {
-  let s = cur;
-  for (let i = 0; i < 4; i++) {
-    s = (s + 1) % 4;
-    if (!st.out[s]) return s;
-  }
-  return cur;
-}
+/* 血流成河里没有人退场：胡了也接着摸打，所以“下一家”就是右手边那一家。
+   以前这里还挂着一个 out[] 标记（想过“胡了就跳过”），但那个数组从头到尾没被置真过，
+   留着只是让读代码的人以为存在退场逻辑。 */
+const nextActive = (_st: MjState, cur: number): number => (cur + 1) % 4;
 
 /** 听牌：手上是 3n+1 张时，逐张试摸能胡的就是听口 */
 export function tingOf(hand: number[], melds: Meld[], missing: number): number[] {
@@ -687,7 +681,6 @@ export function view(st: MjState, seat: number) {
     ting: st.phase === 'play' && (st.turn !== seat || st.drawn < 0) ? tingOf(st.hands[seat] || [], st.melds[seat] || [], st.missing[seat]) : [],
     lastDiscard: st.lastDiscard,
     wall: st.wall.length,
-    out: st.out,
     reason: st.reason || '',
     huN: [0, 1, 2, 3].map((s) => st.wins.filter((w) => w.seat === s).length),
     wins: st.wins,
