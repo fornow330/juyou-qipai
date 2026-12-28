@@ -288,6 +288,46 @@ describe('收局查花猪 / 查大叫', () => {
     expect(st.scores.reduce((a: number, b: number) => a + b, 0)).toBe(0);
     expect(st.ledger.some((l: any) => String(l.why).includes('未听牌'))).toBe(true);
   });
+  it('刚碰完牌墙就空（手牌 3n+2）按「打掉一张还能听」判，不能一口咬定没听牌', () => {
+    // 2 号手上 5 张：3万4万5万 + 1筒1筒，副露 3 组碰，缺条没缺门。
+    // 牌墙刚好在他碰完之后摸空，他连打一张的机会都没有。
+    // 这种牌打完 3万 就听 3万/6万，旧版按 5 % 3 !== 1 直接判「没听牌」去赔分。
+    const hands = [
+      [0, 2, 4, 6, 8, 9, 11, 13, 15, 17, 10, 12, 14],
+      [9, 10, 11, 12, 13, 14, 15, 16, 17, 0, 2, 4, 6],
+      [2, 3, 4, 9, 9],
+      [9, 10, 11, 12, 13, 14, 15, 16, 17, 0, 2, 4, 6],
+    ];
+    const st: any = {
+      hands,
+      melds: [[], [], [{ t: 'peng', tile: 5, from: 1 }, { t: 'peng', tile: 6, from: 1 }, { t: 'peng', tile: 7, from: 1 }], []],
+      missing: [2, 2, 2, 2],
+      scores: [0, 0, 0, 0],
+      ledger: [] as any[],
+    };
+    endPenalties(st);
+    // 2 号不该挨「未听牌」的罚
+    expect(st.ledger.some((l: any) => l.seat === 2 && String(l.why) === '未听牌')).toBe(false);
+    // 反过来他作为听牌家要收分（0 号、1 号、3 号都没听）
+    expect(st.ledger.some((l: any) => l.seat === 2 && l.d > 0)).toBe(true);
+    expect(st.scores[2]).toBeGreaterThan(0);
+    expect(st.scores.reduce((a: number, b: number) => a + b, 0)).toBe(0);
+  });
+  it('牌墙摸空之后 AI 不再碰：碰完既摸不到牌也没机会打，白拆听口', () => {
+    const st: any = {
+      hands: [[], [], [9, 9, 10, 11], []],
+      melds: [[], [], [], []],
+      missing: [0, 0, 0, 0],
+      wall: [],
+      scores: [0, 0, 0, 0],
+      ledger: [],
+    };
+    // 2 号有两张 1筒，牌河里有人打出 1筒：牌墙空的局面下不该碰
+    expect((mahjong.ai(st, { t: 'claim', seat: 2, d: { tile: 9, canHu: false, canPeng: true, canGang: false } }) as any).a).toBe('pass');
+    // 牌墙还有牌就照常碰
+    st.wall = [1, 2, 3];
+    expect((mahjong.ai(st, { t: 'claim', seat: 2, d: { tile: 9, canHu: false, canPeng: true, canGang: false } }) as any).a).toBe('peng');
+  });
   it('胡过的人不参与查花猪、查大叫', () => {
     // 0 号已经胡过了，手里还留着缺门牌；旧版会按花猪罚他赔三家各 16 分
     const st: any = mk(

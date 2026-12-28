@@ -268,6 +268,9 @@ function aiClaim(st: MjState, seat: number, tile: number): any {
   const missing = st.missing[seat];
   if (canHu(hand, st.melds[seat], missing, tile)) return { a: 'hu' };
   if (suitOf(tile) === missing) return { a: 'pass' };
+  // 牌墙已经摸空的时候别碰：碰完既摸不到牌、也没机会打一张，
+  // 手牌会停在 3n+2 的「散牌」形态上，收局查大叫直接判没听牌挨罚。
+  if (st.wall.length === 0) return { a: 'pass' };
   const same = hand.filter((t) => t === tile).length;
   if (same >= 3) return { a: 'gang' };
   if (same >= 2) return { a: 'peng' };
@@ -616,7 +619,14 @@ export function endPenalties(st: MjState, log: (s: string) => void = () => {}) {
   // 再按手牌判他「没听牌」去赔分，等于胡了还要挨罚。
   const done = seats.map((s) => (st.wins || []).some((w) => w.seat === s));
   const queLeft = seats.map((s) => (done[s] ? 0 : st.hands[s].filter((t) => suitOf(t) === st.missing[s]).length));
-  const ting = seats.map((s) => (done[s] || queLeft[s] ? [] : tingOf(st.hands[s], st.melds[s], st.missing[s])));
+  // 听口按各自的牌姿分开算：3n+1 是标准等牌姿势；3n+2 说明这家刚碰完还没轮到打牌，
+  // 得按「打掉一张之后能听什么」判，否则牌墙刚好摸完的那一手会被冤枉成「没听牌」
+  const ting: { t: number; hand: number[] }[][] = seats.map((s) => {
+    if (done[s] || queLeft[s]) return [];
+    const h = st.hands[s];
+    if (h.length % 3 === 1) return tingOf(h, st.melds[s], st.missing[s]).map((t) => ({ t, hand: h }));
+    return tingAfterDiscard(h, st.melds[s], st.missing[s]);
+  });
   const move = (from: number, to: number, pts: number, why: string) => {
     st.scores[from] -= pts;
     st.scores[to] += pts;
@@ -632,8 +642,9 @@ export function endPenalties(st: MjState, log: (s: string) => void = () => {}) {
     if (done[s] || queLeft[s] || ting[s].length) continue;
     for (const o of seats) {
       if (o === s || !ting[o].length) continue;
+      // 算番要用「他真正等牌时的手牌」：3n+2 的家已经先打掉一张了
       const pts = Math.max(
-        ...ting[o].map((t) => pointsOf(fanOf(st.hands[o], st.melds[o], false, false, false, t).fan)),
+        ...ting[o].map((e) => pointsOf(fanOf(e.hand, st.melds[o], false, false, false, e.t).fan)),
       );
       move(s, o, pts, '未听牌');
       log(`${s + 1} 号没听牌，赔 ${o + 1} 号 ${pts} 分`);
@@ -647,6 +658,23 @@ export function endPenalties(st: MjState, log: (s: string) => void = () => {}) {
 const nextActive = (_st: MjState, cur: number): number => (cur + 1) % 4;
 
 /** 听牌：手上是 3n+1 张时，逐张试摸能胡的就是听口 */
+/* 碰完的那一手是 3n+2 张：玩家还要打掉一张才算听牌姿势。
+   直接从手牌判听会一律判成「没听」，牌墙在这时候摸完就会冤枉罚他分。
+   这里逐张试打，看打完之后能听哪些牌。 */
+export function tingAfterDiscard(hand: number[], melds: Meld[], missing: number): { t: number; hand: number[] }[] {
+  if (missing < 0 || hand.length % 3 !== 2) return [];
+  const out: { t: number; hand: number[] }[] = [];
+  const tried = new Set<number>();
+  for (const d of hand) {
+    if (tried.has(d)) continue; // 同一张牌打掉效果一样，只试一次
+    tried.add(d);
+    const rest = hand.slice();
+    rest.splice(rest.indexOf(d), 1);
+    for (const t of tingOf(rest, melds, missing)) out.push({ t, hand: rest });
+  }
+  return out;
+}
+
 export function tingOf(hand: number[], melds: Meld[], missing: number): number[] {
   if (missing < 0 || hand.length % 3 !== 1) return [];
   const c = new Array(27).fill(0) as number[];
