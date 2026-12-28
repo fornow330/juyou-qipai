@@ -11,6 +11,41 @@ export function playAll(def: GameDef, cfg: { seed: number; seats: number; opts?:
   return s;
 }
 
+describe('自由出牌必须出', () => {
+  it('手上只剩一手纯炸弹时，自由出牌也不能返回「不出」', () => {
+    // 一副牌里四张 3 是炸弹；把 0 号手牌造成只剩这四张，轮到他自由出牌
+    const rank = new Array(54).fill(0);
+    rank[0] = rank[1] = rank[2] = rank[3] = 3;
+    const st: any = {
+      hand: [[0, 1, 2, 3], [10, 11], [20, 21]],
+      rank,
+      suit: new Array(54).fill(0),
+      landlord: 0,
+      last: null,
+      bombs: 0,
+    };
+    const mv = doudizhu3.ai(st, { t: 'play', seat: 0, d: { free: true, last: null } } as any);
+    expect(mv.length).toBe(4);
+    expect(detect(mv.map((id: number) => rank[id]))!.k).toBe('bomb');
+  });
+  it('手上只剩王炸时同理', () => {
+    const rank = new Array(54).fill(0);
+    rank[52] = 16; // 小王
+    rank[53] = 17; // 大王
+    const st: any = {
+      hand: [[52, 53], [10, 11], [20, 21]],
+      rank,
+      suit: new Array(54).fill(0),
+      landlord: 0,
+      last: null,
+      bombs: 0,
+    };
+    const mv = doudizhu3.ai(st, { t: 'play', seat: 0, d: { free: true, last: null } } as any);
+    expect(mv.length).toBe(2);
+    expect(detect(mv.map((id: number) => rank[id]))!.k).toBe('rocket');
+  });
+});
+
 describe('斗地主', () => {
   it('同一个牌号传两次不会变出两张牌', () => {
     for (const def of [doudizhu3, doudizhu4]) {

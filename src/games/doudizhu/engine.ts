@@ -418,7 +418,11 @@ function aiPlay(st: DzState, seat: number): number[] {
       .sort((a, b) => a.pat.main - b.pat.main || b.pat.n - a.pat.n);
     // 手牌少时先走大牌型，手牌多时先走小牌
     const pick = hand.length <= 8 ? cand.filter((m) => m.pat.n >= 5)[0] || cand[0] : cand[0];
-    return pick ? pick.cards : [];
+    if (pick) return pick.cards;
+    // 手上一张普通牌都没有（只剩炸弹/王炸）：自由出牌也必须出，
+    // 早先这里直接返回空数组，等于在自己该出牌的时候「不出」，整轮白转
+    if (moves.length) return moves.slice().sort((a, b) => a.pat.n - b.pat.n || a.pat.main - b.pat.main)[0].cards;
+    return hand.length ? [hand[0]] : [];
   }
   const need = last.pat;
   const ok = moves.filter((m) => beats(need, m.pat));
@@ -598,7 +602,10 @@ export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
         if (!legal) {
           // 不合法（正常不会走到，兜底按过牌/最小单张）
           if (free) {
-            const c = autoPlay(st, s);
+            // 轮到自己出牌时规矩是必须出，不许「不出」：
+            // 托管兜底要是也拿不出手，就强制打手里最小的那一张
+            const auto2 = autoPlay(st, s);
+            const c = auto2.length ? auto2 : [st.hand[s][0]];
             if (!c.length) {
               applyPass(st, s);
               st.acts[s] = '不出';
