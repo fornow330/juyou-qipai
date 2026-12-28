@@ -199,7 +199,7 @@ describe('抢杠胡：杠被抢就不再算这一杠', () => {
     st.missing.splice(0, 4, 1, 1, 1, 2);
     st.melds[0].length = 0;
     st.melds[0].push({ t: 'peng', tile: 5, from: 1 });
-    fill(st.hands[0], [5, 0, 1, 2, 3, 4, 6, 7, 8, 9]);
+    fill(st.hands[0], [5, 0, 1, 2, 3, 4, 6, 7, 8, 0]);
     st.melds[2].length = 0;
     // 2 号手上 4 副刻子 + 单钓 5，正好被 0 号补杠的那张 5 抢胡
     fill(st.hands[2], victim ? [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 5] : [0, 2, 3, 4, 6, 7, 8, 10, 11, 12, 13, 16, 17]);
@@ -327,25 +327,52 @@ describe('收局查花猪 / 查大叫', () => {
 describe('超时托管', () => {
   it('托管时能自摸就胡，不把胡牌打掉', () => {
     // 造一个已经自摸的局面：直接调 def.auto，看它给的是「胡」
-    const s = new Session(mahjong, { seed: 31415, seats: 4, opts: {} });
-    // 跑到某家能胡的一刻（最多跑一局）
+    // 牌局走向会随规则修正变化，别把断言绑在某一个种子上：扫一批种子，
+    // 只要碰到一次「摸到就能胡」的局面，就检查托管给的是不是「胡」
     let hit = false;
-    for (let i = 0; i < 20000 && !hit; i++) {
-      const a = (s as any).ask;
-      if (!a) {
-        if ((s as any).state.phase === 'over') break;
-        continue;
+    for (const seed of [31415, 7, 11, 23, 42, 99, 2024, 8888]) {
+      const s = new Session(mahjong, { seed, seats: 4, opts: {} });
+      for (let i = 0; i < 20000; i++) {
+        const a = (s as any).ask;
+        if (!a) break;
+        if (a.t === 'turn' && a.d && a.d.canHu) {
+          const ans: any = mahjong.auto((s as any).state, a);
+          expect(ans.a).toBe('hu');
+          hit = true;
+          break;
+        }
+        (s as any).answer(mahjong.ai((s as any).state, a));
       }
-      if (a.t === 'turn' && a.d && a.d.canHu) {
-        const ans: any = mahjong.auto((s as any).state, a);
-        expect(ans.a).toBe('hu');
-        hit = true;
-        break;
-      }
-      (s as any).answer(mahjong.ai((s as any).state, a));
+      if (hit) break;
     }
     expect(hit).toBe(true);
   });
+});
+
+describe('定缺优先', () => {
+  it('手上还留着缺门牌时不能碰、不能杠、不能胡', () => {
+    // 四川规矩：缺门牌没打完之前只能摸打，碰/直杠/胡都不许。
+    // 起手缺门牌多的时候，打掉一张手里还剩几张，这时别人打牌正好能碰——这种局面必须拦住
+    // 能碰的人里只要手上还有缺门牌，就根本不该被问到（胡由 canHu 拦着、碰杠被这条拦着，
+    // 于是这个人压根进不了候选名单）。扫一批种子，凡是问到 claim 的座位手上都不能带缺门牌
+    let claims = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const s = new Session(mahjong, { seed, seats: 4, opts: {} });
+      for (let i = 0; i < 20000; i++) {
+        const a: any = (s as any).ask;
+        if (!a) break;
+        if (a.t === 'claim') {
+          claims++;
+          const st: any = s.state;
+          const miss: number = st.missing[a.seat];
+          const hand: number[] = st.hands[a.seat] || [];
+          expect(hand.some((t) => Math.floor(t / 9) === miss)).toBe(false);
+        }
+        (s as any).answer(mahjong.ai((s as any).state, a));
+      }
+    }
+    expect(claims).toBeGreaterThan(20);
+  }, 60000);
 });
 
 describe('重连重放', () => {

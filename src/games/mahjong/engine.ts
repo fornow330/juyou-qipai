@@ -234,13 +234,16 @@ function aiTurn(st: MjState, seat: number, canHuNow = false): any {
   const missing = st.missing[seat];
   const melds = st.melds[seat];
   if (canHuNow && canHu(hand, melds, missing)) return { a: 'hu' };
-  // 暗杠 / 补杠
+  // 暗杠 / 补杠：手上还留着缺门牌时一律不许杠（和引擎的 wallOk 判定保持一致，
+  // 否则 AI 会算出个杠、引擎又不认，白绕一圈）
   const c = toCounts(hand);
-  for (let t = 0; t < 27; t++) {
-    if (suitOf(t) === missing) continue;
-    if (c[t] === 4) return { a: 'gang', t };
-    const m = melds.find((x) => x.t === 'peng' && x.tile === t);
-    if (m && c[t] >= 1) return { a: 'bugang', t };
+  if (!hand.some((x) => suitOf(x) === missing)) {
+    for (let t = 0; t < 27; t++) {
+      if (suitOf(t) === missing) continue;
+      if (c[t] === 4) return { a: 'gang', t };
+      const m = melds.find((x) => x.t === 'peng' && x.tile === t);
+      if (m && c[t] >= 1) return { a: 'bugang', t };
+    }
   }
   // 打牌：先打缺门，再打孤张
   const pool = hand.slice();
@@ -414,7 +417,10 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
       }
       // 杠要从牌墙补一张；牌墙空了就不能杠，否则手牌会凭空少一张
       // 胡过的牌手也不能再杠（血流成河：胡了只能摸、打、再胡）
-      const wallOk = st.wall.length > 0 && !(st.wins || []).some((w) => w.seat === cur);
+      // 定缺的牌没打完之前不能杠（碰/直杠那边同理）：四川规矩是缺门优先，杠走一张
+      // 就等于把这轮该打的缺门牌留在了手里，节奏会被拖乱
+      const queHold = hand.some((x) => suitOf(x) === st.missing[cur]);
+      const wallOk = st.wall.length > 0 && !(st.wins || []).some((w) => w.seat === cur) && !queHold;
       if ((act === 'gang' || act === 'bugang') && typeof ans.t === 'number' && wallOk) {
         const t = ans.t;
         const cnt = hand.filter((x) => x === t).length;
@@ -496,8 +502,10 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
         // 血流成河：胡过的牌手还能继续摸打、还能再胡，但不能再碰、不能再杠
         const done = (st.wins || []).some((w) => w.seat === s);
         const same = h.filter((x) => x === tile).length;
-        const peng = !done && same >= 2 && suitOf(tile) !== st.missing[s];
-        const gang = !done && same >= 3 && suitOf(tile) !== st.missing[s] && st.wall.length > 0;
+        // 缺门牌没打完之前不能碰、不能杠（胡由 canHu 自己拦着）
+        const que = h.some((x) => suitOf(x) === st.missing[s]);
+        const peng = !done && !que && same >= 2 && suitOf(tile) !== st.missing[s];
+        const gang = !done && !que && same >= 3 && suitOf(tile) !== st.missing[s] && st.wall.length > 0;
         if (hu || peng) cands.push({ seat: s, canHu: hu, canPeng: peng, canGang: gang });
       }
       let done = false;
