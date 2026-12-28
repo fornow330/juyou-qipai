@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { START, allLegal, inCheck, kingsFacing, xiangqi, bestMove, orderMoves, idx, pickMove, repetitionResult } from '../src/games/xiangqi/engine';
+import { START, allLegal, inCheck, kingsFacing, xiangqi, bestMove, orderMoves, idx, pickMove, repetitionResult, notate, K, P } from '../src/games/xiangqi/engine';
 import { Session } from '../src/core/session';
 
 describe('象棋', () => {
@@ -128,4 +128,32 @@ describe('象棋', () => {
     }
     expect(opens.size).toBeGreaterThan(1);
   }, 30000);
+});
+
+describe('象棋记谱', () => {
+  it('开局几手写对', () => {
+    const b = START.slice();
+    expect(notate(b, idx(7, 7), idx(4, 7))).toBe('炮二平五');
+    expect(notate(b, idx(1, 7), idx(4, 7))).toBe('炮八平五');
+    expect(notate(b, idx(7, 2), idx(4, 2))).toBe('炮8平5');
+    expect(notate(b, idx(7, 9), idx(6, 7))).toBe('马二进三');
+    expect(notate(b, idx(0, 6), idx(0, 5))).toBe('兵九进一');
+  });
+  it('同列三个用前中后，四个以上中间位用数字', () => {
+    const b = new Array(90).fill(0);
+    for (const y of [4, 5, 6, 7]) b[idx(2, y)] = P;
+    b[idx(4, 9)] = K;
+    b[idx(4, 0)] = 9;
+    // 红方 y 越小越靠前
+    expect(notate(b, idx(2, 4), idx(3, 4)).slice(0, 2)).toBe('前兵');
+    expect(notate(b, idx(2, 5), idx(3, 5)).slice(0, 2)).toBe('二兵');
+    expect(notate(b, idx(2, 6), idx(3, 6)).slice(0, 2)).toBe('三兵');
+    expect(notate(b, idx(2, 7), idx(3, 7)).slice(0, 2)).toBe('后兵');
+
+    const b3 = new Array(90).fill(0);
+    for (const y of [4, 5, 6]) b3[idx(2, y)] = P;
+    b3[idx(4, 9)] = K;
+    b3[idx(4, 0)] = 9;
+    expect(notate(b3, idx(2, 5), idx(3, 5)).slice(0, 2)).toBe('中兵');
+  });
 });

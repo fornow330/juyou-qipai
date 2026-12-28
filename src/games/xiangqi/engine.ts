@@ -59,8 +59,13 @@ export function notate(board: number[], from: number, to: number): string {
     // 「前」是朝对方那一侧：红方在前=行号小，黑方在前=行号大
     const order = col === 0 ? same : same.slice().reverse();
     const i = order.indexOf(fy);
+    // 两个用「前/后」，三个用「前/中/后」，四个以上用「前」＋中间的「二/三/四」＋「后」
+    // （象棋竞赛规则：一线四个以上同种棋子时，只有最前和最后用前/后，中间位次用数字）
+    const n = order.length;
     const tag =
-      order.length === 2 ? (i === 0 ? '前' : '后') : order.length === 3 ? (['前', '中', '后'][i] as string) : (CN[i] as string);
+      n === 2 ? (i === 0 ? '前' : '后')
+      : n === 3 ? (['前', '中', '后'][i] as string)
+      : (i === 0 ? '前' : i === n - 1 ? '后' : (CN[i] as string));
     head = `${tag}${name}`;
   } else {
     head = `${name}${num(fx)}`;
