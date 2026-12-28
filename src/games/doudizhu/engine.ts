@@ -367,9 +367,10 @@ export interface DzState {
   prev: { seat: number; cards: number[] } | null;
 }
 
-/** 手牌够不够硬：王、2、A 和炸弹都算分 */
-function power(st: DzState, seat: number): number {
-  const hs = st.hand[seat].map((c) => st.rank[c]);
+/** 手牌够不够硬：王、2、A 和炸弹都算分。
+ *  引擎叫分和界面「建议叫 X 分」共用这一份，别再各写一套口径。 */
+export function handPower(hand: number[], rank: number[]): number {
+  const hs = hand.map((c) => rank[c]);
   let p = 0;
   for (const r of hs) {
     if (r === 17) p += 4;
@@ -384,12 +385,22 @@ function power(st: DzState, seat: number): number {
   return p;
 }
 
+/** 这副牌值几分：两副牌（四人斗地主）25 张的牌力中位数就是 12 分，
+ *  照搬一副牌 5/8/11 的线会家家喊 3 分。按分位数对齐取 10/14/18。 */
+export function bidLevel(p: number, cards: number): number {
+  const big = cards > 20;
+  const t3 = big ? 18 : 11;
+  const t2 = big ? 14 : 8;
+  const t1 = big ? 10 : 5;
+  return p >= t3 ? 3 : p >= t2 ? 2 : p >= t1 ? 1 : 0;
+}
+
 /** 加不加倍：牌硬就加倍，地主还要看自己抢了几分。
  *  阈值必须按「每张平均牌力」算：四人斗地主农民 25 张、地主 33 张，
  *  用绝对值比，两副牌天然就过线，实测三家电脑 90% 都点加倍，倍数直接虚高。 */
 function aiDbl(st: DzState, seat: number): number {
   const n = st.hand[seat].length || 1;
-  const per = power(st, seat) / n;
+  const per = handPower(st.hand[seat], st.rank) / n;
   // 一副牌 17 张时 7/17 就是原来那个 7 分线；两副牌 25 张牌更硬，阈值单独一档
   const th = st.hand.length >= 4 ? 0.5 : 7 / 17;
   if (seat === st.landlord) return per >= th + 0.03 || st.bid >= 3 ? 1 : 0;
@@ -397,19 +408,7 @@ function aiDbl(st: DzState, seat: number): number {
 }
 
 function aiBid(st: DzState, seat: number): number {
-  const p = power(st, seat);
-  // 两副牌（四人斗地主）叫分阈值必须另算：牌力是绝对分，而两副牌里
-  // 5~8 张同点都算炸弹、同点聚堆概率高得多，25 张手牌的牌力中位数实测 12 分，
-  // 一副牌 17 张只有 6 分。照搬 5/8/11 一套线，300 局里有 299 家都喊 3 分，
-  // 倍数常年顶格、地主永远是最强那家。按分位数对齐取 10/14/18。
-  const big = st.hand[seat].length > 20;
-  const t3 = big ? 18 : 11;
-  const t2 = big ? 14 : 8;
-  const t1 = big ? 10 : 5;
-  let want = 0;
-  if (p >= t3) want = 3;
-  else if (p >= t2) want = 2;
-  else if (p >= t1) want = 1;
+  const want = bidLevel(handPower(st.hand[seat], st.rank), st.hand[seat].length);
   return want > st.bid ? want : 0;
 }
 
@@ -425,6 +424,8 @@ function aiPlay(st: DzState, seat: number): number[] {
       .filter((m) => m.pat.k !== 'bomb' && m.pat.k !== 'rocket')
       .sort((a, b) => a.pat.main - b.pat.main || b.pat.n - a.pat.n);
     // 手牌少时先走大牌型，手牌多时先走小牌
+    // （试过「队友快走完就喂最小单张」，实测地主胜率反升 6 个百分点：小单张
+    //   多半被地主接走，自己反倒少了一手能连甩的牌型；能减手数的大牌型更值钱）
     const pick = hand.length <= 8 ? cand.filter((m) => m.pat.n >= 5)[0] || cand[0] : cand[0];
     if (pick) return pick.cards;
     // 手上一张普通牌都没有（只剩炸弹/王炸）：自由出牌也必须出，
@@ -557,6 +558,10 @@ export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
       st.ming = new Array(seats).fill(0) as number[];
       st.phase = 'bid';
       st.log = [];
+      // 记牌器每次重发都要清零：这里会走「没人叫分 → 重新发牌」的分支，
+      // 字段原先只在初始化时清了一次，流局重发后记牌器把上一副牌的
+      // 出牌记录也算进「已出」，玩家照着错数算牌
+      st.used = new Array(18).fill(0);
       yield say({ ev: 'deal', bottom: st.bottom.length });
 
       // 叫分

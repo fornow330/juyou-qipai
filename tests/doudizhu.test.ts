@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Session, type GameDef } from '../src/core/session';
-import { doudizhu3, doudizhu4, isSpring, detect, genMoves, beats, hintMoves } from '../src/games/doudizhu/engine';
+import { doudizhu3, doudizhu4, isSpring, detect, genMoves, beats, bidLevel, handPower, hintMoves } from '../src/games/doudizhu/engine';
 
 export function playAll(def: GameDef, cfg: { seed: number; seats: number; opts?: any }, guard = 5000) {
   const s = new Session(def, { seed: cfg.seed, seats: cfg.seats, opts: cfg.opts || {} });
@@ -43,6 +43,27 @@ describe('自由出牌必须出', () => {
     const mv = doudizhu3.ai(st, { t: 'play', seat: 0, d: { free: true, last: null } } as any);
     expect(mv.length).toBe(2);
     expect(detect(mv.map((id: number) => rank[id]))!.k).toBe('rocket');
+  });
+});
+
+describe('叫分档：两副牌不能照搬一副牌阈值', () => {
+  it('两副牌 25 张的牌力中位数（12 分）只够叫 1 分，不该喊 3 分', () => {
+    expect(bidLevel(12, 25)).toBe(1);
+    expect(bidLevel(14, 25)).toBe(2);
+    expect(bidLevel(18, 25)).toBe(3);
+  });
+  it('一副牌 17 张仍按 5/8/11 三档', () => {
+    expect(bidLevel(5, 17)).toBe(1);
+    expect(bidLevel(8, 17)).toBe(2);
+    expect(bidLevel(11, 17)).toBe(3);
+  });
+  it('两副牌 5 张同点算炸弹，要进牌力分', () => {
+    const rank: number[] = [];
+    const hand: number[] = [];
+    // 5 张 7 + 一张 3，共 6 张
+    for (let i = 0; i < 5; i++) { hand.push(i); rank.push(7); }
+    hand.push(9); rank.push(3);
+    expect(handPower(hand, rank)).toBe(3); // 只有一个炸弹的 3 分
   });
 });
 

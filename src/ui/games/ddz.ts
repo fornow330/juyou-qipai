@@ -1,6 +1,6 @@
 import { esc } from '../esc';
 import type { Ctx } from '../app';
-import { RANK_TXT, SUIT_TXT, beats, detect, genMoves, hintMoves } from '../../games/doudizhu/engine';
+import { RANK_TXT, SUIT_TXT, beats, bidLevel, detect, genMoves, handPower, hintMoves } from '../../games/doudizhu/engine';
 import { sfxBomb, sfxChip, sfxLose, sfxPass, sfxPlay, sfxWin } from '../sfx';
 import { recordOnce, recText } from '../record';
 import { totLine } from './overbox';
@@ -26,47 +26,30 @@ let sfxPrev = { sess: null as any, qid: -1, trick: '', acts: '', bombs: 0, phase
 
 const rankOf = (v: any, c: number) => v.rank[c];
 
-/** 叫分参考：把王、2、A、炸弹、三张、连牌折算成一个牌力分，再换算成建议叫几分。
- *  腾讯的叫分提示也是这个思路——不是替玩家决定，而是给一个能对照的数值。 */
-function handPower(hand: number[], rank: number[]): { p: number; rec: number; why: string } {
-  const rs = hand.map((c) => rank[c]);
+/** 叫分参考：给一个能对照的数值 + 一句「凭什么」。
+ *  牌力和叫分档一律借引擎那份（handPower / bidLevel）：界面自己再算一套，
+ *  四人局 25 张牌的牌力中位数就有 12 分，照 3 人局 12/8/5 的线会人人都被建议叫 3 分；
+ *  原先这里还只认「正好 4 张」的炸弹，两副牌 5~8 张同点明明也是炸弹却没算进牌力。 */
+function handAdvice(hand: number[], rank: number[]): { p: number; rec: number; why: string } {
+  const p = handPower(hand, rank);
+  const rec = bidLevel(p, hand.length);
   const cnt = new Map<number, number>();
-  for (const r of rs) cnt.set(r, (cnt.get(r) || 0) + 1);
-  let p = 0;
+  for (const c of hand) {
+    const r = rank[c];
+    cnt.set(r, (cnt.get(r) || 0) + 1);
+  }
   const why: string[] = [];
-  let big = 0;
-  let small = 0;
-  let twos = 0;
-  let aces = 0;
+  const big = cnt.get(17) || 0;
+  const small = cnt.get(16) || 0;
+  const twos = cnt.get(15) || 0;
+  const aces = cnt.get(14) || 0;
   let bombs = 0;
-  for (const [r, n] of cnt) {
-    if (r === 17) big = n;
-    else if (r === 16) small = n;
-    else if (r === 15) twos += n;
-    else if (r === 14) aces += n;
-    if (n === 4) bombs++;
-  }
-  if (big) { p += 4 * big; why.push('大王'); }
-  if (small) { p += 3 * small; why.push('小王'); }
-  if (twos) { p += 2 * twos; why.push(`${twos}个2`); }
-  if (aces) { p += aces; why.push(`${aces}个A`); }
-  if (bombs) { p += 3 * bombs; why.push(`${bombs}个炸弹`); }
-  // 三张能带牌、能拆成对子，也是这一手的硬度
-  let trios = 0;
-  for (const [, n] of cnt) if (n === 3) trios++;
-  if (trios) { p += trios; why.push(`${trios}组三张`); }
-  // 长连牌（>=5 张顺子）能一次走一大把，单独加一点
-  const uniq = [...new Set(rs.filter((r) => r <= 14))].sort((a, b) => a - b);
-  let run = 1;
-  let bestRun = 1;
-  for (let i = 1; i < uniq.length; i++) {
-    run = uniq[i] === uniq[i - 1] + 1 ? run + 1 : 1;
-    if (run > bestRun) bestRun = run;
-  }
-  if (bestRun >= 5) { p += 2; why.push(`${bestRun}连`); }
-  else if (bestRun === 4) { p += 1; }
-  // 阈值按 3 人局 17 张牌的实测分布定的：12 分以上才够叫 3 分
-  const rec = p >= 12 ? 3 : p >= 8 ? 2 : p >= 5 ? 1 : 0;
+  for (const n of cnt.values()) if (n >= 4) bombs++;
+  if (big) why.push(big > 1 ? `${big}张大王` : '大王');
+  if (small) why.push(small > 1 ? `${small}张小王` : '小王');
+  if (twos) why.push(`${twos}个2`);
+  if (aces) why.push(`${aces}个A`);
+  if (bombs) why.push(`${bombs}个炸弹`);
   return { p, rec, why: why.join('·') };
 }
 
@@ -344,7 +327,7 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
 
   let actions = '';
   // 叫分阶段的牌力参考条（只在轮到自己叫分时出现）
-  const pw = myTurn && ask.t === 'bid' ? handPower(hand, v.rank) : null;
+  const pw = myTurn && ask.t === 'bid' ? handAdvice(hand, v.rank) : null;
   // 文案在 actions 里可能被改写（别人已叫更高时），所以这里只准备变量，模板里再拼
   let bidTxt = pw ? (pw.rec ? `建议叫 ${pw.rec} 分` : '建议不叫') : '';
   if (myTurn) {
