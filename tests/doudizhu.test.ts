@@ -46,6 +46,42 @@ describe('自由出牌必须出', () => {
   });
 });
 
+describe('跟牌策略：不越级、不拆牌型', () => {
+  it('手里只有 2 能压一张 3 时，宁可过也不白扔 2', () => {
+    const rank = new Array(54).fill(0);
+    rank[0] = 3; // 地主出的那张 3
+    rank[1] = rank[2] = rank[3] = 3; // 农民的三个 3
+    rank[4] = 15; // 农民的 2
+    const st: any = {
+      hand: [[0], [1, 2, 3, 4], [10, 11, 12]],
+      rank,
+      suit: new Array(54).fill(0),
+      landlord: 0,
+      last: { seat: 0, cards: [0], pat: detect([3]) },
+      bombs: 0,
+    };
+    const mv = doudizhu3.ai(st, { t: 'play', seat: 1 } as any);
+    expect(mv).toEqual([]);
+  });
+  it('三条 5 加一张 6，跟单张 4 时先出 6，不许拆三条', () => {
+    const rank = new Array(54).fill(0);
+    rank[0] = 4;
+    rank[1] = rank[2] = rank[3] = 5;
+    rank[4] = 6;
+    const st: any = {
+      hand: [[0], [1, 2, 3, 4], [10, 11, 12]],
+      rank,
+      suit: new Array(54).fill(0),
+      landlord: 0,
+      last: { seat: 0, cards: [0], pat: detect([4]) },
+      bombs: 0,
+    };
+    const mv = doudizhu3.ai(st, { t: 'play', seat: 1 } as any);
+    expect(mv.length).toBe(1);
+    expect(st.rank[mv[0]]).toBe(6);
+  });
+});
+
 describe('斗地主', () => {
   it('同一个牌号传两次不会变出两张牌', () => {
     for (const def of [doudizhu3, doudizhu4]) {

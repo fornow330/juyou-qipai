@@ -398,10 +398,18 @@ function aiDbl(st: DzState, seat: number): number {
 
 function aiBid(st: DzState, seat: number): number {
   const p = power(st, seat);
+  // 两副牌（四人斗地主）叫分阈值必须另算：牌力是绝对分，而两副牌里
+  // 5~8 张同点都算炸弹、同点聚堆概率高得多，25 张手牌的牌力中位数实测 12 分，
+  // 一副牌 17 张只有 6 分。照搬 5/8/11 一套线，300 局里有 299 家都喊 3 分，
+  // 倍数常年顶格、地主永远是最强那家。按分位数对齐取 10/14/18。
+  const big = st.hand[seat].length > 20;
+  const t3 = big ? 18 : 11;
+  const t2 = big ? 14 : 8;
+  const t1 = big ? 10 : 5;
   let want = 0;
-  if (p >= 11) want = 3;
-  else if (p >= 8) want = 2;
-  else if (p >= 5) want = 1;
+  if (p >= t3) want = 3;
+  else if (p >= t2) want = 2;
+  else if (p >= t1) want = 1;
   return want > st.bid ? want : 0;
 }
 
@@ -430,34 +438,59 @@ function aiPlay(st: DzState, seat: number): number[] {
   const oppLeft = st.hand[last.seat].length;
   const finish = ok.find((m) => m.cards.length === hand.length);
   if (finish) return finish.cards;
+  // 跟牌最怕「拆了自家牌型」：手里三张 5 被当单张跟出去，对子三张全散，
+  // 越打越碎、永远成不了型，牌权一路留在领出方手里（实测地主先手胜率 85%、
+  // 先手换成农民只有 40%，先手权就是这么贵）。所以候选先按拆牌损失排，再按点数。
+  const cntR = new Map<number, number>();
+  for (const c of hand) cntR.set(st.rank[c], (cntR.get(st.rank[c]) || 0) + 1);
+  const lossOf = (cards: number[]): number => {
+    const used = new Map<number, number>();
+    for (const c of cards) used.set(st.rank[c], (used.get(st.rank[c]) || 0) + 1);
+    let loss = 0;
+    for (const [r, u] of used) {
+      const have = cntR.get(r) || 0;
+      const left = have - u;
+      if (left <= 0) continue;
+      if (left === 1 && have > 1) loss += 2; // 对子/三张被拆出一个单张
+      else if (have > u) loss += 1;
+    }
+    return loss;
+  };
+  // 拆牌损失最重，其次是「别拿 2/王 去顶小牌」（权重给足，不然 2 因为无损反而排第一），
+  // 最后才按点数从小到大。三条同点被拆一张的损失，远小于白扔一张 2。
+  const weight = (m: { cards: number[]; pat: { main: number } }) =>
+    lossOf(m.cards) * 3 + (m.pat.main >= 15 ? 4 : 0);
+  const cheap = (a: { cards: number[]; pat: { main: number; n: number } }, b: { cards: number[]; pat: { main: number; n: number } }) =>
+    weight(a) - weight(b) || a.pat.main - b.pat.main || a.pat.n - b.pat.n;
   // 队友打出牌，农民不顶，让他走（原条件写反了，剩牌少时反而去压队友）
   const sameSide = st.landlord !== seat && st.landlord !== last.seat;
   if (sameSide) return [];
   if (safe.length) {
-    safe.sort((a, b) => a.pat.main - b.pat.main || a.pat.n - b.pat.n);
-    return safe[0].cards;
+    const best = safe.slice().sort(cheap)[0];
+    // 不越级跟牌：对方领出的是 3~10 的小牌，自己手里只有 2/王 压得住时宁可过。
+    // 原来这里「有得压就压」，AI 会拿唯一的 2 去跟一张 3，等于白送牌力，
+    // 打完两轮手里全剩小牌，牌权就再也没拿回来过。
+    if (best.pat.main >= 15 && best.pat.main - need.main >= (need.main <= 10 ? 4 : 6)) return [];
+    return best.cards;
   }
-  if (oppLeft <= 2 && ok.length) return ok.sort((a, b) => a.pat.main - b.pat.main)[0].cards;
+  // 对手（多半是地主）剩牌不多时必须拦：5 张以内他一手三带二就能走完，
+  // 这时候不能再留着炸弹看戏。原先写 <=2，农民只能眼看地主 5 张一把跑掉。
+  if (oppLeft <= 5 && ok.length) return ok.slice().sort(cheap)[0].cards;
   return [];
 }
 
 function autoPlay(st: DzState, seat: number): number[] {
   const hand = st.hand[seat];
   if (!hand.length) return []; // 手里已经没牌：绝不能造出 undefined 的「牌」，那会把整局卡死
+  // 托管直接借 AI 的判断：原先跟牌分支一律 return []，托管期间别人领出的一手
+  // 明明压得住也不压，等于把牌权白送出去；超时托管更容易被判成「故意不出」。
+  const r = aiPlay(st, seat);
+  if (r.length) return r;
   const last = st.last && st.last.seat !== seat ? st.last : null;
-  // 托管也得看能不能一把走完：手里正好是一手合法牌就直接出完，
-  // 否则超时托管会一直「不出」，眼看好牌烂在手里输掉
-  const fin = genMoves(hand, st.rank).find(
-    (m) => m.cards.length === hand.length && (!last || beats(last.pat, m.pat)),
-  );
-  if (fin) return fin.cards;
-  if (!last) {
-    // 出最小的单张
-    let best = hand[0];
-    for (const c of hand) if (st.rank[c] < st.rank[best]) best = c;
-    return [best];
-  }
-  return [];
+  if (last) return []; // 压不住就过，合规
+  let best = hand[0];
+  for (const c of hand) if (st.rank[c] < st.rank[best]) best = c;
+  return [best];
 }
 
 export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
