@@ -1035,6 +1035,9 @@ input.txt::placeholder {
   font-size: 11px;
   color: var(--gold);
   letter-spacing: 1px;
+  /* 「底牌」两个字不许折行：320 宽下曾经被挤成「底」「牌」竖在两行 */
+  white-space: nowrap;
+  flex: none;
 }
 .ddz .botc {
   display: flex;
@@ -1076,6 +1079,8 @@ input.txt::placeholder {
 .ddz .botc .card.mini .big {
   font-size: 12px;
 }
+/* 320 这类窄屏：四人局 8 张底牌按原来的 26px 排不开，被 flex 压成一竖条。
+ *  这里把底牌整套缩一号并去掉中间那个小花色，8 张压到 88px 宽，顶栏才收得住。 */
 .ddz .mult {
   text-align: right;
   background: rgba(0, 0, 0, 0.28);
@@ -3370,5 +3375,46 @@ input.txt::placeholder {
 @media (orientation: landscape) and (max-height: 480px) {
   .ddz {
     zoom: 0.84;
+  }
+}
+
+/* ---------- 320 宽的小屏 + 矮屏叠加 ----------
+   矮屏档（max-height:700px）把底牌放到 31×44，四人局 8 张光底牌就要 136×88，
+   320 宽根本放不下，顶栏被撑到 230 多高、牌桌只剩一半。这里按宽度再收一档，
+   底牌 18×26、四条一行落成 4+4 两行，顶栏回到 60 高。
+   注意必须写在矮屏档之后：同特异性下后写的赢，写在前面会被矮屏档盖回去 */
+@media (max-width: 360px) {
+  .ddz .botc .card.mini {
+    width: 18px;
+    height: 26px;
+    margin-left: -8px;
+  }
+  .ddz .botc .card.mini .r {
+    font-size: 8px;
+    left: 1px;
+  }
+  .ddz .botc .card.mini .s {
+    display: none;
+  }
+  .ddz .botc .card.mini .big {
+    font-size: 9px;
+  }
+  .ddz .bot {
+    padding: 3px 6px;
+    gap: 4px;
+  }
+  /* 给死 4 张的宽度：8 张落成 4+4，而不是被 flex 挤成 1 张一行竖着排 */
+  .ddz .botc {
+    width: 50px;
+    flex: none;
+  }
+  .ddz .tagx {
+    font-size: 10px;
+  }
+  .ddz .mult {
+    padding: 2px 7px;
+  }
+  .ddz .mult b {
+    font-size: 15px;
   }
 }
