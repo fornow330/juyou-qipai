@@ -276,7 +276,7 @@ function revealFlag(st: JqState, seat: number) {
   if (flag) flag.rev = true;
 }
 
-function applyMove(st: JqState, from: number, to: number): string {
+export function applyMove(st: JqState, from: number, to: number): string {
   const p = at(st, from)!;
   const d = at(st, to);
   let text = '';
@@ -531,9 +531,11 @@ export function create(cfg: GameCfg): { state: JqState; flow: Flow } {
 
 export function view(st: JqState, seat: number) {
   const cells = new Array(W * H).fill(null);
+  // 收局了就把整盘亮开：以前打完还留一堆「?」，复盘时看不出自己到底是被什么吃掉的
+  const over = st.phase === 'over';
   for (const p of st.pieces) {
     if (p.dead) continue;
-    const hidden = p.o !== seat && !p.rev;
+    const hidden = !over && p.o !== seat && !p.rev;
     cells[p.c] = { o: p.o, t: hidden ? 0 : p.t, hidden };
   }
   return {
