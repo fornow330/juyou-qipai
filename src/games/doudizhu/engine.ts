@@ -351,7 +351,7 @@ export interface DzState {
   ming: number[];
   /** 每人是否抢地主：抢一次整局倍数翻一倍，抢到的人当新地主 */
   rob: number[];
-  phase: 'bid' | 'rob' | 'dbl' | 'play' | 'over';
+  phase: 'show' | 'bid' | 'rob' | 'dbl' | 'play' | 'over';
   winner: number;
   result: { seat: number; score: number }[] | null;
   played: number; // 地主出牌次数（判春天）
@@ -407,6 +407,13 @@ function aiDbl(st: DzState, seat: number): number {
   const th = st.hand.length >= 4 ? 0.5 : 7 / 17;
   if (seat === st.landlord) return per >= th + 0.03 || st.bid >= 3 ? 1 : 0;
   return per >= th ? 1 : 0;
+}
+
+/** 明牌：手牌亮给全桌看、自己那份翻倍，等于用信息换倍数。
+ *  只有能喊到 3 分的牌（王/2/A 扎堆）才值得亮，普通牌亮出去只是让两家看清你底细。 */
+function aiShow(st: DzState, seat: number): number {
+  const lv = bidLevel(handPower(st.hand[seat], st.rank), st.hand[seat].length);
+  return lv >= 3 ? 1 : 0;
 }
 
 /** 抢地主：门槛按「自己敢叫 2 分」算。
@@ -577,8 +584,22 @@ export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
       st.used = new Array(18).fill(0);
       yield say({ ev: 'deal', bottom: st.bottom.length });
 
-      // 叫分
+      // 明牌：腾讯这套是在叫地主之前单独问一次「要不要明牌」，
+      // 以前这里是绑在加倍按钮上的（必须加倍才带明牌），流程对不上。
+      // 明牌的人整局手牌对全桌亮出，只翻他自己那一份 ×2。
+      st.phase = 'show';
       const first = Math.floor(r() * seats);
+      for (let i = 0; i < seats; i++) {
+        const s = (first + i) % seats;
+        const v: unknown = yield ask({ t: 'show', seat: s, d: {} });
+        const on = Number(v) ? 1 : 0;
+        st.ming[s] = on;
+        st.acts[s] = on ? '明牌' : null;
+        if (on) yield say({ ev: 'ming', seat: s });
+      }
+      st.acts = new Array(seats).fill(null) as (string | null)[];
+
+      // 叫分
       let high = 0;
       let highSeat = -1;
       for (let i = 0; i < seats; i++) {
@@ -653,11 +674,11 @@ export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
         const v: unknown = yield ask({ t: 'dbl', seat: s, d: {} });
         const nv = Number(v);
         const on = nv === 1 || nv === 2 ? 1 : 0;
-        const ming = nv === 2 ? 1 : 0;
+        // 旧录像里 nv===2 是「加倍并明牌」，明牌已经挪到前面的 show 阶段，
+        // 这里再收到 2 就只当加倍，别把明牌重复翻一次
         st.dbl[s] = on;
-        st.ming[s] = ming;
-        st.acts[s] = ming ? '加倍 · 明牌' : on ? '加倍' : '不加倍';
-        yield say({ ev: 'dbl', seat: s, on, ming });
+        st.acts[s] = on ? '加倍' : '不加倍';
+        yield say({ ev: 'dbl', seat: s, on, ming: 0 });
       }
       st.acts = new Array(seats).fill(null) as (string | null)[];
       st.phase = 'play';
@@ -847,7 +868,9 @@ function def(id: string, name: string, decks: number, seats: number, desc: strin
     create: (cfg) => create({ ...cfg, seats, opts: { ...(cfg.opts || {}), decks } }),
     view,
     ai: (st: DzState, a: Ask) =>
-      a.t === 'bid'
+      a.t === 'show'
+        ? aiShow(st, a.seat)
+        : a.t === 'bid'
         ? aiBid(st, a.seat)
         : a.t === 'rob'
           ? aiRob(st, a.seat)
@@ -857,7 +880,9 @@ function def(id: string, name: string, decks: number, seats: number, desc: strin
     // 加倍这一问的答案是 0/1，不是牌：以前漏了这一支，托管时把一手牌当答案交上去，
     // 靠 Number(数组) 恰好算成 NaN 才没把整局带歪。写清楚。
     auto: (st: DzState, a: Ask) =>
-      a.t === 'bid'
+      a.t === 'show'
+        ? 0
+        : a.t === 'bid'
         ? ((a.d?.high ?? 0) === 0 ? 1 : 0)
         : a.t === 'rob'
           ? 0

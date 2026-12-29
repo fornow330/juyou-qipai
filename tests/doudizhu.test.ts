@@ -179,16 +179,18 @@ describe('斗地主', () => {
     for (const def of [doudizhu3, doudizhu4]) {
       for (let g = 0; g < 10; g++) {
         const s = new Session(def, { seed: 4100 + g, seats: def.min, opts: {} });
+        // 明牌在 v0.7.49 挪到了发牌之后、叫分之前单独问，不再是加倍按钮上的选项
         let mingSeat = -1;
         let n = 0;
         while (s.ask && n++ < 3000) {
           const a: any = s.ask;
-          if (a.t === 'dbl') {
-            const cur: any = s.state;
-            if (mingSeat < 0 && a.seat !== cur.landlord) {
+          if (a.t === 'show') {
+            if (mingSeat < 0 && a.seat !== (s.state as any).landlord) {
               mingSeat = a.seat;
-              s.answer(2); // 加倍并明牌
+              s.answer(1); // 明牌
             } else s.answer(0);
+          } else if (a.t === 'dbl') {
+            s.answer(0); // 明牌和加倍是两件事，这里一律不加倍
           } else s.answer(def.ai(s.state, a));
         }
         const st: any = s.state;
@@ -237,8 +239,9 @@ describe('斗地主', () => {
         let n = 0;
         while (s.ask && n++ < 3000) {
           const a: any = s.ask;
-          // 地主加倍，农民一律不加倍
-          if (a.t === 'dbl') s.answer(a.seat === s.state.landlord ? 1 : 0);
+          // 地主加倍，农民一律不加倍；明牌一律不开（否则基础倍数会被 AI 自己翻上去）
+          if (a.t === 'show') s.answer(0);
+          else if (a.t === 'dbl') s.answer(a.seat === s.state.landlord ? 1 : 0);
           else s.answer(def.ai(s.state, a));
         }
         const st: any = s.state;
@@ -525,7 +528,7 @@ describe('抢地主：叫分之后还有一轮抢，抢一次倍数翻一倍', (
           robber = a.seat;
           s.answer(1);
         } else s.answer(0);
-      } else doudizhu3.ai(s.state, a);
+      } else s.answer(doudizhu3.ai(s.state, a));
       if ((s.state as any).phase === 'dbl') break;
     }
     const st: any = s.state;
@@ -546,7 +549,7 @@ describe('抢地主：叫分之后还有一轮抢，抢一次倍数翻一倍', (
       else if (a.t === 'rob') {
         robAsks++;
         s.answer(robAsks <= 2 ? 1 : 0); // 前两次都抢
-      } else doudizhu3.ai(s.state, a);
+      } else s.answer(doudizhu3.ai(s.state, a));
       if ((s.state as any).phase === 'dbl') break;
     }
     const st: any = s.state;
@@ -565,12 +568,54 @@ describe('抢地主：叫分之后还有一轮抢，抢一次倍数翻一倍', (
           robber = a.seat;
           s.answer(1);
         } else s.answer(0);
-      } else doudizhu4.ai(s.state, a);
+      } else s.answer(doudizhu4.ai(s.state, a));
       if ((s.state as any).phase === 'dbl') break;
     }
     const st: any = s.state;
     expect(st.landlord).toBe(robber);
     expect(st.hand[robber].length).toBe(33);
     expect(st.hand.filter((h: number[], i: number) => i !== robber).map((h: number[]) => h.length)).toEqual([25, 25, 25]);
+  });
+});
+
+describe('明牌：挪到叫地主之前单独问一次', () => {
+  it('发完牌先问明牌，三问之后才轮到叫分', () => {
+    const s = new Session(doudizhu3, { seed: 9101, seats: 3, opts: {} });
+    const seq: string[] = [];
+    while (s.ask) {
+      const a = s.ask;
+      if (a.t === 'show' || a.t === 'bid') seq.push(a.t);
+      if (a.t === 'show') s.answer(0);
+      else if (a.t === 'bid') s.answer(3);
+      else s.answer(doudizhu3.ai(s.state, a));
+      if ((s.state as any).phase === 'dbl') break;
+    }
+    // 前 3 条是明牌，之后才轮到叫分（第一家叫 3 分就直接收，所以叫分只出现 1 条）
+    expect(seq.slice(0, 4)).toEqual(['show', 'show', 'show', 'bid']);
+    expect(seq.indexOf('bid')).toBeGreaterThan(seq.lastIndexOf('show'));
+  });
+
+  it('明牌的人在叫分阶段就把牌亮出来，不明牌的人不亮', () => {
+    const s = new Session(doudizhu3, { seed: 9102, seats: 3, opts: {} });
+    let mingSeat = -1;
+    while (s.ask) {
+      const a = s.ask;
+      if (a.t === 'show') {
+        if (mingSeat < 0) {
+          mingSeat = a.seat;
+          s.answer(1);
+        } else s.answer(0);
+      } else if (a.t === 'bid') {
+        // 叫分阶段就能看到有人亮牌（shown 里那一家的手牌非 null）
+        const v: any = doudizhu3.view(s.state, 1);
+        if (mingSeat >= 0) {
+          expect(v.shown).not.toBeNull();
+          expect(Array.isArray(v.shown[mingSeat])).toBe(true);
+        }
+        s.answer(3);
+      } else s.answer(doudizhu3.ai(s.state, a));
+      if ((s.state as any).phase === 'dbl') break;
+    }
+    expect(mingSeat).toBeGreaterThanOrEqual(0);
   });
 });

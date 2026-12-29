@@ -117,12 +117,11 @@ const dblBreak = (v: any, c: Ctx) => {
     if (!x) return;
     const nm = s === c.mySeat ? '你' : c.table.seats[s]?.name || `座位${s}`;
     const lord = s === v.landlord ? '（地主）' : '';
-    const ming = v.ming && v.ming[s];
-    parts.push(`${nm}${lord}${ming ? '加倍并明牌 ×4' : '加倍 ×2'}`);
+    parts.push(`${nm}${lord}加倍 ×2`);
   });
-  // 理论上明牌必带加倍，这里兜一手：只明牌没加倍的人也单独记一笔
+  // 明牌是叫地主之前单独问的，和加倍是两件事，分开记，别再写成「加倍并明牌 ×4」
   (v.ming || []).forEach((x: number, s: number) => {
-    if (!x || (v.dbl && v.dbl[s])) return;
+    if (!x) return;
     const nm = s === c.mySeat ? '你' : c.table.seats[s]?.name || `座位${s}`;
     parts.push(`${nm}${s === v.landlord ? '（地主）' : ''}明牌 ×2`);
   });
@@ -176,7 +175,7 @@ function seatHtml(c: Ctx, v: any, s: number, me: boolean) {
   // 轮到谁高亮：出牌/加倍阶段看 v.turn，叫分和抢地主阶段 v.turn 还没开始转，
   // 只有 ask.seat 说得清是谁——以前这两段一个人都不亮，或者一直亮着座位 0
   const turn =
-    (v.phase === 'bid' || v.phase === 'rob') && c.ask
+    (v.phase === 'show' || v.phase === 'bid' || v.phase === 'rob') && c.ask
       ? c.ask.seat === s
       : v.turn === s && (v.phase === 'play' || v.phase === 'dbl');
   const act = v.acts ? v.acts[s] : null;
@@ -364,16 +363,20 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
             : `<button class="btn round${rec === x ? ' rec' : ''}" data-bid="${x}">${x} 分</button>`,
         )
         .join('');
+    } else if (ask.t === 'show') {
+      // 明牌挪到叫地主之前单独问：亮牌换自己那份 ×2
+      actions = `
+        <button class="btn ghost" data-show="1">明牌 ×2</button>
+        <button class="btn" data-show="0">不明牌</button>`;
     } else if (ask.t === 'rob') {
       // 抢地主：抢一次整局倍数翻一倍，抢到的人直接当地主
       actions = `
         <button class="btn" data-rob="1">抢地主</button>
         <button class="btn ghost" data-rob="0">不抢</button>`;
     } else if (ask.t === 'dbl') {
-      // 明牌：手牌亮给所有人看，整局倍数再 ×2，属于「赌一把」的选择，单独一个按钮
+      // 明牌已经挪到叫地主之前单独问了，这里只剩加倍两选
       actions = `
         <button class="btn" data-dbl="1">加倍</button>
-        <button class="btn ghost" data-dbl="2">加倍并明牌</button>
         <button class="btn ghost" data-dbl="0">不加倍</button>`;
     } else if (ask.t === 'play') {
       const free = ask.d.free;
@@ -404,12 +407,16 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
         ? ask.d.high
           ? `有人叫到 ${ask.d.high} 分，要不要加？`
           : '轮到你叫分'
-        : ask.t === 'rob'
-          ? '要不要抢地主？抢了倍数翻倍'
-          : ask.t === 'dbl'
-            ? '要不要加倍？'
-            : '轮到你出牌'
-      : v.phase === 'bid'
+        : ask.t === 'show'
+          ? '要不要明牌？手牌亮给全桌，自己那份翻倍'
+          : ask.t === 'rob'
+            ? '要不要抢地主？抢了倍数翻倍'
+            : ask.t === 'dbl'
+              ? '要不要加倍？'
+              : '轮到你出牌'
+      : v.phase === 'show'
+        ? `等 ${esc(nameOf(c, ask.seat))} 决定明不明牌…`
+        : v.phase === 'bid'
         ? `等 ${esc(nameOf(c, ask.seat))} 叫分…`
         : v.phase === 'rob'
           ? `等 ${esc(nameOf(c, ask.seat))} 决定抢不抢…`
@@ -434,8 +441,10 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
   el.innerHTML = `<div class="ddz">
     <div class="ddz-top">
       <div class="bot"><span class="tagx">底牌</span><span class="botc">${botCards}</span></div>
-      <div class="mult"><b>×${mult}</b><span>底分 ${v.bid ?? 1}${
-        v.robMul && v.robMul > 1 ? ` · 抢 ×${v.robMul}` : ''
+      <div class="mult"><b>×${mult}</b><span>${
+        // 明牌问在叫分之前，那时 st.bid 还是 0，写「底分 0」看着像叫分算错了
+        v.bid ? `底分 ${v.bid}` : '底分 待定'
+      }${v.robMul && v.robMul > 1 ? ` · 抢 ×${v.robMul}` : ''
       }${v.bombs ? ` · 炸弹 ${v.bombs}` : ''}</span></div>
       ${
         // 同机轮流是几个人轮着一台手机，托管替谁打都说不清，这个模式不给
@@ -510,6 +519,9 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
   });
   el.querySelectorAll('[data-rob]').forEach((n) => {
     (n as HTMLElement).onclick = () => c.answer(Number((n as HTMLElement).dataset.rob));
+  });
+  el.querySelectorAll('[data-show]').forEach((n) => {
+    (n as HTMLElement).onclick = () => c.answer(Number((n as HTMLElement).dataset.show));
   });
   const pb = el.querySelector('[data-play]') as HTMLElement | null;
   if (pb)
