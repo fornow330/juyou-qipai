@@ -438,7 +438,7 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
   }).join('');
 
   const mult = totalMult(v, c.mySeat);
-  el.innerHTML = `<div class="ddz">
+  el.innerHTML = `<div class="ddz${v.seats === 4 ? ' s4' : ''}">
     <div class="ddz-top">
       <div class="bot"><span class="tagx">底牌</span><span class="botc">${botCards}</span></div>
       <div class="mult"><b>×${mult}</b><span>${

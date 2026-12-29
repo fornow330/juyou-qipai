@@ -3302,8 +3302,10 @@ input.txt::placeholder {
      现在只留 96px（标题 44 + 底部一排约 40 刚好），棋盘能到 122×294，格子 24px。 */
   .tablewrap:has(> .center > .jq) > .center.fit > .jq {
     height: calc(100dvh - 110px);
-    width: auto;
-    max-width: calc((100dvh - 108px) * 5 / 12);
+    /* 原来这里按 5:12 反推宽度，320 高的屏只剩 88px 宽、格子 17px；
+       横屏有的是横向空间，改成定宽 170：格子 34×18，两个汉字横着排得下 */
+    width: 170px;
+    max-width: none;
     margin: 0;
     padding: 0;
   }
@@ -3466,5 +3468,248 @@ input.txt::placeholder {
   }
   .mj .myrow .gap {
     width: 8px;
+  }
+}
+
+/* ---------- 横屏军棋：别再让棋盘只占中间那一条 ----------
+   .jq 原来是 aspect-ratio:5/12 + height:100%，高度 219 时宽度被反推成 88，
+   格子只有 17px，左右两侧各剩两百多像素空着；单字简称还得靠 ::after 硬切。
+   横屏改成宽度独立定 170，格子拉到 34×18，双字全名放得下，缩写就不用退场了。
+   写在这里的最后面：同特异性靠顺序取胜，压过上面横屏档里的单字规则。 */
+@media (orientation: landscape) and (max-height: 560px) {
+  .jq {
+    aspect-ratio: auto;
+    /* 宽度交给上面那条 :has 选择器（它特异性更高）：这里只保证别再被 5:12 锁回去 */
+    max-width: none;
+    height: 100%;
+  }
+  .jq .p .pt {
+    display: block;
+    font-size: 10px;
+    line-height: 1.05;
+    white-space: nowrap;
+    letter-spacing: -0.2px;
+  }
+  .jq .p::after {
+    content: none;
+  }
+  .jq .c.move::after,
+  .jq .c.atk::after {
+    inset: 18%;
+  }
+}
+
+/* ---------- 横屏矮屏：底部按钮一度被推到屏幕外 ----------
+   844×390 实测麻将一屏要 438px、象棋 403；568×320 时麻将 438、四人斗地主 373，
+   手牌和按钮都得往下滚才点得到。横屏本来就矮，先把留白、提示行、对手头像、
+   牌河这些「可收」的收掉，棋盘和手牌本身尽量不动。分两档：390 以上收中等，
+   390 以下（568×320 这类小横屏）再收一档狠的。 */
+@media (orientation: landscape) and (max-height: 480px) {
+  .mj {
+    gap: 3px;
+  }
+  .mj .mj-pool {
+    max-height: 92px;
+    margin: 1px 6px;
+    gap: 3px;
+  }
+  .mj .melds {
+    max-height: 30px;
+    overflow: hidden;
+  }
+  .mj .tip {
+    display: none;
+  }
+  .mj .myrow .tile {
+    width: 26px;
+    height: 34px;
+  }
+  .mj .actions {
+    padding-bottom: 2px;
+  }
+  .mj .actions button {
+    min-height: 30px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
+  /* 对手栏原来 56px 高：三个头像各占 42，顶着牌河。横屏头像收到 28 */
+  .mj-opps {
+    gap: 4px;
+  }
+  .mj-opps .pslot {
+    padding: 1px 5px;
+  }
+  .mj-opps .pslot .ava {
+    width: 28px;
+    height: 28px;
+  }
+  .mj-opps .pslot .ava .em {
+    font-size: 15px;
+  }
+  .ddz {
+    zoom: 0.79;
+  }
+  .tablewrap:has(> .center > .xq) > .center.fit > .xq {
+    height: calc(100dvh - 116px);
+  }
+}
+
+@media (orientation: landscape) and (max-height: 390px) {
+  .mj {
+    gap: 2px;
+  }
+  .mj .mj-pool {
+    max-height: 78px;
+    margin: 1px 6px;
+    gap: 2px;
+  }
+  /* 池子压到 78 时中间格只剩二十来像素，牌墙 30px 数字 + 三行流水会叠成一团：
+     流水在矮屏收掉，牌墙数字降一号，水印也缩 */
+  .mj .mj-pool .pl.hub {
+    gap: 2px;
+  }
+  .mj .mj-pool .pl.hub .mnews {
+    display: none !important;
+  }
+  .mj .mj-pool .pl.hub .wal {
+    padding: 1px 10px;
+    border-radius: 20px;
+  }
+  .mj .mj-pool .pl.hub .wal b {
+    font-size: 16px;
+  }
+  .mj .mj-pool .pl.hub .wal span {
+    display: inline;
+    font-size: 9px;
+    letter-spacing: 0;
+    white-space: nowrap;
+  }
+  .mj .mj-pool::before {
+    font-size: 13px;
+    letter-spacing: 5px;
+    top: 50%;
+  }
+  /* 牌河里「电脑2 还没打牌」这类两行文字在矮屏把格子挤满，只留牌本身 */
+  .mj .mj-pool .priver .who {
+    display: none !important;
+  }
+  .mj .mj-pool .priver {
+    padding: 1px 2px 2px;
+  }
+  .mj .mj-pool .swaphint {
+    font-size: 11px;
+    gap: 2px;
+  }
+  .mj .mj-pool .swaphint .ar {
+    font-size: 13px;
+    line-height: 1;
+  }
+  /* hub 竖排时「箭头 + 换三张 + 牌墙数」比中间格高，压到下面那家牌河上；
+     矮屏改成横排一行，高度只取最高的一块 */
+  .mj .mj-pool .pl.hub {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    max-width: 100%;
+  }
+  .mj .mj-pool .pl.hub > * {
+    flex: 0 0 auto;
+  }
+  .mj .mj-pool .pl.hub .wal b {
+    font-size: 14px;
+    line-height: 1.1;
+  }
+  .mj .mj-pool .pl.hub .swaphint {
+    line-height: 1.15;
+  }
+  .mj .mj-pool .pl.hub .wal {
+    line-height: 1;
+  }
+  /* 空牌河的「还没打牌」占位也收掉：矮屏上它比牌本身还显眼 */
+  .mj .mj-pool .priver .tiles .none {
+    display: none;
+  }
+  .mj .melds {
+    max-height: 26px;
+  }
+  .mj .myrow .tile {
+    width: 25px;
+    height: 32px;
+  }
+  .mj .actions {
+    padding-bottom: 0;
+  }
+  .mj .actions button {
+    min-height: 28px;
+  }
+  /* 自己的牌河也收成一条横滑：四家牌河 + 手牌 + 按钮在 320 高里塞不下 */
+  .mj > .priver.mine {
+    max-height: 20px;
+  }
+  .mj > .priver.mine .tiles {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  /* 四人斗地主比三人多 5 张底牌、多一个对手，320 高得再缩一档 */
+  .ddz.s4 {
+    zoom: 0.7;
+  }
+}
+
+/* 568×320 这类小横屏：390 档的池高 78 还不够，再收一档只剩牌河 */
+@media (orientation: landscape) and (max-height: 330px) {
+  /* 320 高时池子只剩 46px：水印撤掉、牌墙压到 15px，中间格别叠成一片 */
+  .mj .mj-pool {
+    max-height: 46px;
+    gap: 1px;
+    padding: 2px 4px;
+  }
+  .mj .mj-pool::before {
+    display: none;
+  }
+  .mj .mj-pool .pl.hub {
+    gap: 1px;
+  }
+  .mj .mj-pool .pl.hub .wal {
+    padding: 0 6px;
+  }
+  .mj .mj-pool .pl.hub .wal b {
+    font-size: 15px;
+  }
+  .mj .mj-pool .pl.hub .wal span {
+    display: inline;
+    font-size: 9px;
+    letter-spacing: 0;
+    white-space: nowrap;
+  }
+  .mj .mj-pool .pl.hub .swaphint {
+    font-size: 10px;
+  }
+  .mj .mj-pool .pl.hub .swaphint .ar {
+    font-size: 12px;
+    line-height: 1;
+  }
+  /* 三个对手的牌河在 46px 里只剩半张牌，与其叠着不如让位给中间提示 */
+  .mj .mj-pool .pl.up .priver,
+  .mj .mj-pool .pl.lf .priver,
+  .mj .mj-pool .pl.rt .priver {
+    display: none;
+  }
+  .mj .myrow .tile {
+    width: 24px;
+    height: 30px;
+  }
+  .mj > .priver.mine {
+    max-height: 16px;
+  }
+  .mj .actions button {
+    min-height: 26px;
+    font-size: 12px;
+  }
+  .ddz {
+    zoom: 0.76;
+  }
+  .ddz.s4 {
+    zoom: 0.63;
   }
 }
