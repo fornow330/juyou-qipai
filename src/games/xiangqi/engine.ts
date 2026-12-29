@@ -231,10 +231,22 @@ export function findKing(b: number[], col: number): number {
   return -1;
 }
 
+/* 找王的缓存：inCheck 是搜索里被调用最多的函数，原先每次都全盘扫 90 格找王。
+ *  这里只记「上次找到的位置」，用前先验证那一格还是这方的王，不是就重扫——
+ *  任何外部直接改棋盘（applyMove、开新局、测试里手搓棋盘）都不会读到脏值。 */
+const kpos: number[] = [-1, -1];
+function kingOf(b: number[], col: number): number {
+  const p = kpos[col];
+  if (p >= 0 && b[p] === (col === 0 ? K : 8 + K)) return p;
+  const k = findKing(b, col);
+  kpos[col] = k;
+  return k;
+}
+
 /** 将帅照面 */
 export function kingsFacing(b: number[]): boolean {
-  const rk = findKing(b, 0);
-  const bk = findKing(b, 1);
+  const rk = kingOf(b, 0);
+  const bk = kingOf(b, 1);
   if (rk < 0 || bk < 0) return false;
   if (rk % 9 !== bk % 9) return false;
   const x = rk % 9;
@@ -324,20 +336,27 @@ export function attacked(b: number[], sq: number, by: number): boolean {
 }
 
 export function inCheck(b: number[], col: number): boolean {
-  const kp = findKing(b, col);
+  const kp = kingOf(b, col);
   if (kp < 0) return true;
   return attacked(b, kp, 1 - col) || kingsFacing(b);
 }
 
 const mk = (b: number[], f: number, t: number) => {
   const cap = b[t];
-  b[t] = b[f];
+  const mv = b[f];
+  b[t] = mv;
   b[f] = 0;
+  // 走的是王就把缓存指过去，省掉一次全盘扫
+  if (mv === K) kpos[0] = t;
+  else if (mv === 8 + K) kpos[1] = t;
   return cap;
 };
 const umk = (b: number[], f: number, t: number, cap: number) => {
-  b[f] = b[t];
+  const mv = b[t];
+  b[f] = mv;
   b[t] = cap;
+  if (mv === K) kpos[0] = f;
+  else if (mv === 8 + K) kpos[1] = f;
 };
 
 function safeAfter(b: number[], f: number, t: number, col: number): boolean {

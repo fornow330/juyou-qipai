@@ -655,3 +655,28 @@ describe('明牌信息 AI 用得上', () => {
     expect(mv).toEqual([]);
   });
 });
+
+/* 有人明牌说明他那手牌硬到敢亮出来，电脑再跟他顶底分只是替他抬倍数。
+ *  这两条钉住：同一个手牌，有人明牌时最多叫 2 分，没人明牌时照常叫 3 分。 */
+describe('明牌会压住别人的叫分', () => {
+  const rig = (mingOthers: number) => {
+    const s = doudizhu3.create({ seed: 11, seats: 3, opts: {} } as any);
+    const st: any = (s as any).state;
+    const ids = (want: number[], n: number): number[] => {
+      const out: number[] = [];
+      for (let i = 0; i < st.rank.length && out.length < n; i++) if (want.includes(st.rank[i])) out.push(i);
+      return out;
+    };
+    // 王 4 + 小王 3 + 两张 2 各 2 → 牌力 11 分，够叫 3 分
+    st.hand[1] = ids([17, 16, 15, 15], 4);
+    st.ming = [mingOthers, 0, 0];
+    st.bid = 0;
+    return st;
+  };
+  it('别人明牌时电脑最多叫 2 分', () => {
+    expect(doudizhu3.ai(rig(1), { t: 'bid', seat: 1, d: { high: 0 } } as any)).toBe(2);
+  });
+  it('没人明牌时同样的牌照常叫 3 分', () => {
+    expect(doudizhu3.ai(rig(0), { t: 'bid', seat: 1, d: { high: 0 } } as any)).toBe(3);
+  });
+});

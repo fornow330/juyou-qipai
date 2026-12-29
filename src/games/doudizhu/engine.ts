@@ -427,7 +427,13 @@ function aiRob(st: DzState, seat: number): number {
 
 function aiBid(st: DzState, seat: number): number {
   const want = bidLevel(handPower(st.hand[seat], st.rank), st.hand[seat].length);
-  return want > st.bid ? want : 0;
+  // 别人已经明牌 = 他那手牌硬到敢亮出来，底分抢不过他还替他抬倍数，
+  // 所以只在自己也硬（2 分以上牌力）时才叫。以前电脑完全不理这一轮明牌，
+  // 明牌只被「针对打法」惩罚，叫分环节一点代价都没有。
+  const oneShown = (st.ming || []).some((x, s) => x && s !== seat);
+  const cap = oneShown ? 2 : 3;
+  const w = Math.min(want, cap);
+  return w > st.bid ? w : 0;
 }
 
 function aiPlay(st: DzState, seat: number): number[] {
