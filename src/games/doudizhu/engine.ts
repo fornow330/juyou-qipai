@@ -819,7 +819,7 @@ export function view(st: DzState, seat: number) {
     spring: st.spring,
     dbl: st.dbl,
     ming: st.ming,
-    rob: st.rob,
+    rob: st.rob || [],
     // 有人明牌就把那几张牌亮出来（锁步下每家本地都有整局，藏在 view 里只是不让看）
     shown: (st.ming || []).some((x) => x) ? st.hand.map((h, i) => ((st.ming || [])[i] ? h : null)) : null,
     bombs: st.bombs,

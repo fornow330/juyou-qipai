@@ -129,6 +129,13 @@ const dblBreak = (v: any, c: Ctx) => {
   return parts.join(' · ');
 };
 
+/** 谁抢了地主：结算副标题里点一下名，不然只看到倍数翻上去不知道谁抢的 */
+const robWho = (v: any, c: Ctx) =>
+  (v.rob || [])
+    .map((x: number, s: number) => (x ? (s === c.mySeat ? '你' : c.table.seats[s]?.name || `座位${s}`) : ''))
+    .filter(Boolean)
+    .join('、');
+
 /** 结算倍数怎么翻上去的：叫分 × 单位 × 炸弹 × 春天，一行写清楚 */
 const multBreak = (v: any) => {
   const base = v.mult ?? 1;
@@ -166,7 +173,12 @@ const totalMult = (v: any, mySeat: number) => {
 function seatHtml(c: Ctx, v: any, s: number, me: boolean) {
   const st = c.table.seats[s];
   const isL = v.landlord === s;
-  const turn = v.turn === s && (v.phase === 'play' || v.phase === 'dbl');
+  // 轮到谁高亮：出牌/加倍阶段看 v.turn，叫分和抢地主阶段 v.turn 还没开始转，
+  // 只有 ask.seat 说得清是谁——以前这两段一个人都不亮，或者一直亮着座位 0
+  const turn =
+    (v.phase === 'bid' || v.phase === 'rob') && c.ask
+      ? c.ask.seat === s
+      : v.turn === s && (v.phase === 'play' || v.phase === 'dbl');
   const act = v.acts ? v.acts[s] : null;
   const bubble = act ? `<span class="bub">${esc(act)}</span>` : '';
   const left = v.counts[s];
@@ -587,6 +599,7 @@ function overlay(el: HTMLElement, c: Ctx, v: any) {
       lwin ? '地主胜' : '农民胜',
       v.winner >= 0 ? `${esc(c.table.seats[v.winner]?.name || '')}先出完` : '',
       spring ? (lwinSpring(v) ? '春天 ×2' : '反春天 ×2') : '',
+      v.robMul > 1 ? `${robWho(v, c)}抢地主 ×${v.robMul}` : '',
     ]
       .filter(Boolean)
       .join(' · ')}</div>
