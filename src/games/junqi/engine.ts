@@ -416,7 +416,10 @@ function aiMove(st: JqState, seat: number): { from: number; to: number } {
       else if (d.rev && d.t === T.Zhadan) v += p.t === T.Zhadan ? 0 : -80;
       else if (p.t === T.Zhadan) v += 25; // 自己的炸弹本来就是拿去换子的
       else if (d.rev) v += rank(p.t) < rank(d.t) ? 30 : -20;
-      else v += p.t >= 7 ? 12 : 4;
+      // 打未知子：小棋试探、大棋少冒险。安静太久时把试探的分量放大——
+      // 原来固定 4/12 分压不过「往前压 + 朝大本营挤」的位置分，两边就在河界两头绕，
+      // 实测 40 局里 3 局磨到 160 步判和
+      else v += (p.t >= 7 ? 12 : 4) * (1 + Math.min(2, st.quiet * 0.02));
     } else {
       const dir = seat === 0 ? -1 : 1;
       // 往前压。越到后期越要压得狠：两边都守着半场互相绕的话，

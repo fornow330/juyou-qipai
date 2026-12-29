@@ -481,7 +481,8 @@ function search(b: number[], col: number, depth: number, alpha: number, beta: nu
 let nodes = 0;
 export const NODE_BUDGET = 260000;
 
-export function bestMove(b: number[], col: number, depth = 3): [number, number] | null {
+/** 同上，但把根节点的分数一起带出来：挑着法时要知道「最优到底多少分」才好比较 */
+export function bestMoveV(b: number[], col: number, depth = 3): { m: [number, number]; v: number } | null {
   nodes = NODE_BUDGET;
   const ms = orderMoves(b, col);
   if (!ms.length) return null;
@@ -497,7 +498,12 @@ export function bestMove(b: number[], col: number, depth = 3): [number, number] 
       best = [f, t];
     }
   }
-  return best;
+  return { m: best, v: alpha };
+}
+
+export function bestMove(b: number[], col: number, depth = 3): [number, number] | null {
+  const r = bestMoveV(b, col, depth);
+  return r ? r.m : null;
 }
 
 /** 挑一步：先按搜索找最好的，但如果这一步会把局面走回老样子（重复局面判和），
@@ -513,8 +519,9 @@ const hashStr = (s: string) => {
 
 export function pickMove(st: XqState, depth = 3): [number, number] | null {
   const col = st.turn;
-  const first = bestMove(st.board, col, depth);
-  if (!first) return null;
+  const root = bestMoveV(st.board, col, depth);
+  if (!root) return null;
+  const first = root.m;
   // 开局抖一下：象棋没有发牌，双方又都是同一个确定性 AI，不抖的话每一盘都会走成
   // 一模一样的 159 步（实测 6 个不同种子，步数和胜法完全相同）。
   // 只在「分数和最优点差 20 以内」的几个着法里挑，随机源由 seed＋局面＋步数决定，
@@ -545,6 +552,48 @@ export function pickMove(st: XqState, depth = 3): [number, number] | null {
     umk(bb, f, t, cap);
     return r;
   };
+  /* 中局僵持：两边都是同一个「怕亏子」的 AI，谁都不肯先交换，实测 30 局里 16 局走到
+     60 回合无吃子判和，一局等于白下。quiet 过了 24 步以后，只要吃子着法不比最优差
+     太多（容差随 quiet 放大），就主动吃一口把局面搅开——象棋本来就该有交换。 */
+  if (st.quiet >= 24) {
+    const bonus = Math.min(300, 40 + (st.quiet - 24) * 3);
+    const bb3 = st.board.slice();
+    let capBest: [number, number] | null = null;
+    let capV = -Infinity;
+    for (const [f, t] of capMoves(st.board, col)) {
+      if (repAfter(f, t) > 0) continue;
+      nodes = NODE_BUDGET >> 1;
+      const c2 = mk(bb3, f, t);
+      const v = -search(bb3, 1 - col, depth - 1, -Infinity, Infinity);
+      umk(bb3, f, t, c2);
+      if (v > capV) {
+        capV = v;
+        capBest = [f, t];
+      }
+    }
+    if (capBest && capV >= root.v - bonus) return capBest;
+  }
+  /* 僵持到 40 步还打不起来，说明两边都在死守。这时候按种子在前 8 个着法里挑
+     一个分差 50 以内、且不会重复局面的走，强行把局面搅开——纯最优解只会让双方
+     原样兜圈子（实测同种子 12 局一对一对照，不动等于一局不输不赢地耗完 60 回合）。 */
+  if (st.quiet >= 40) {
+    const r = rng((st.seed ^ hashStr(keyOf(st.board, col)) ^ Math.imul(st.moveNo + 1, 40503)) >>> 0);
+    const cand: { m: [number, number]; v: number }[] = [];
+    const bb4 = st.board.slice();
+    for (const [f, t] of orderMoves(st.board, col).slice(0, 8)) {
+      if (repAfter(f, t) > 0) continue;
+      nodes = NODE_BUDGET >> 2;
+      const c4 = mk(bb4, f, t);
+      const v = -search(bb4, 1 - col, Math.max(1, depth - 2), -Infinity, Infinity);
+      umk(bb4, f, t, c4);
+      cand.push({ m: [f, t], v });
+    }
+    if (cand.length > 1) {
+      const bestV = Math.max(...cand.map((c) => c.v));
+      const top = cand.filter((c) => c.v >= bestV - 50);
+      return top[Math.floor(r() * top.length) % top.length].m;
+    }
+  }
   if (repAfter(first[0], first[1]) === 0) return first;
   let alt: [number, number] | null = null;
   let bs = -Infinity;
@@ -560,7 +609,8 @@ export function pickMove(st: XqState, depth = 3): [number, number] | null {
       alt = [f, t];
     }
   }
-  return alt || first;
+  if (alt) return alt;
+  return first;
 }
 
 /** 同一局面第三次出现时怎么判：这一段里某一方每步都在将军，就是长将，判他负；
