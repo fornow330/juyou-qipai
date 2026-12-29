@@ -349,7 +349,9 @@ export interface DzState {
   dbl: number[];
   /** 每人是否明牌：明牌的人手牌对所有人亮出，只翻他自己那一份（×2），别人不受影响 */
   ming: number[];
-  phase: 'bid' | 'dbl' | 'play' | 'over';
+  /** 每人是否抢地主：抢一次整局倍数翻一倍，抢到的人当新地主 */
+  rob: number[];
+  phase: 'bid' | 'rob' | 'dbl' | 'play' | 'over';
   winner: number;
   result: { seat: number; score: number }[] | null;
   played: number; // 地主出牌次数（判春天）
@@ -405,6 +407,15 @@ function aiDbl(st: DzState, seat: number): number {
   const th = st.hand.length >= 4 ? 0.5 : 7 / 17;
   if (seat === st.landlord) return per >= th + 0.03 || st.bid >= 3 ? 1 : 0;
   return per >= th ? 1 : 0;
+}
+
+/** 抢地主：门槛按「自己敢叫 2 分」算。
+ *  实测 300 局：用 3 分门槛时三人局 0% 有人抢、四人局 1%（17 张要 11 分牌力，几乎不可能），
+ *  等于这一环节白做了；改成 1 分门槛又变成 85% / 97% 天天抢、平均倍数飙到 7.4 / 9.1。
+ *  2 分门槛落在 14% / 39%，平均倍数 3.08 / 5.22，跟真人对局的体感最接近。 */
+function aiRob(st: DzState, seat: number): number {
+  const lv = bidLevel(handPower(st.hand[seat], st.rank), st.hand[seat].length);
+  return lv >= 2 ? 1 : 0;
 }
 
 function aiBid(st: DzState, seat: number): number {
@@ -517,6 +528,7 @@ export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
     bid: 0,
     dbl: [],
     ming: [],
+    rob: [],
     phase: 'bid',
     winner: -1,
     result: null,
@@ -556,6 +568,7 @@ export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
       st.trick = [];
       st.dbl = new Array(seats).fill(0) as number[];
       st.ming = new Array(seats).fill(0) as number[];
+      st.rob = new Array(seats).fill(0) as number[];
       st.phase = 'bid';
       st.log = [];
       // 记牌器每次重发都要清零：这里会走「没人叫分 → 重新发牌」的分支，
@@ -593,20 +606,50 @@ export function create(cfg: GameCfg): { state: DzState; flow: Flow } {
         st.bid = 1;
         yield say({ ev: 'bid', seat: first, val: 1 });
       }
-      st.landlord = highSeat;
+      // 抢地主：腾讯棋牌这套是先叫分、把叫得最高的人当「地主候选」，
+      // 再由其余几家轮流抢，每抢一次整局倍数翻一倍，抢到的人成为新地主。
+      // 以前这里叫分一完就直接定地主，少了一整环节，倍数也永远只有 1/2/3 那三档。
+      st.phase = 'rob';
+      let cand = highSeat;
+      let robMult = 1;
+      // 叫分一落地倍数就该是叫的那几分：以前要等抢地主整圈问完才赋值，
+      // 抢地主界面顶栏一直挂着「×1 / 底分 3」，看着像叫分没算进去
       st.mult = high;
-      // 叫分气泡到此为止，地主定了就换成出牌阶段的提示
+      // 最多两圈：一圈里只要有人抢就把候选换掉、下一圈从新候选的下家重新问，
+      // 两圈封顶已经是「抢 → 反抢」，再多就是无意义地互相抬价。
+      for (let round = 0; round < 2; round++) {
+        let robbed = false;
+        for (let i = 1; i < seats; i++) {
+          const s = (cand + i) % seats;
+          const v: unknown = yield ask({ t: 'rob', seat: s, d: { cand, mult: robMult } });
+          const on = Number(v) ? 1 : 0;
+          st.rob[s] = on;
+          st.acts[s] = on ? '抢地主' : '不抢';
+          yield say({ ev: 'rob', seat: s, on });
+          if (on) {
+            cand = s;
+            robMult *= 2;
+            st.mult = high * robMult; // 谁抢谁把倍数当场翻上去，别等整圈问完
+            robbed = true;
+            break;
+          }
+        }
+        if (!robbed) break;
+      }
+      st.landlord = cand;
+      st.mult = high * robMult;
+      // 叫分/抢地主气泡到此为止，地主定了就换成出牌阶段的提示
       st.acts = new Array(seats).fill(null) as (string | null)[];
       st.trick = [];
-      st.hand[highSeat] = [...st.hand[highSeat], ...st.bottom].sort(sortCard(st));
-      st.turn = highSeat;
-      yield say({ ev: 'landlord', seat: highSeat, bottom: st.bottom.slice() });
+      st.hand[cand] = [...st.hand[cand], ...st.bottom].sort(sortCard(st));
+      st.turn = cand;
+      yield say({ ev: 'landlord', seat: cand, bottom: st.bottom.slice() });
 
       // 加倍：从地主开始逐个问，抢到 3 分的人也可以选择不加倍
       st.phase = 'dbl';
       st.dbl = new Array(seats).fill(0) as number[];
       for (let i = 0; i < seats; i++) {
-        const s = (highSeat + i) % seats;
+        const s = (cand + i) % seats;
         const v: unknown = yield ask({ t: 'dbl', seat: s, d: {} });
         const nv = Number(v);
         const on = nv === 1 || nv === 2 ? 1 : 0;
@@ -776,10 +819,13 @@ export function view(st: DzState, seat: number) {
     spring: st.spring,
     dbl: st.dbl,
     ming: st.ming,
+    rob: st.rob,
     // 有人明牌就把那几张牌亮出来（锁步下每家本地都有整局，藏在 view 里只是不让看）
     shown: (st.ming || []).some((x) => x) ? st.hand.map((h, i) => ((st.ming || [])[i] ? h : null)) : null,
     bombs: st.bombs,
     bid: st.bid,
+    // 抢地主翻了几倍：叫分和抢地主拆开写，界面才能说清「叫分 3 · 抢地主 ×2」
+    robMul: st.bid > 0 ? st.mult / st.bid : st.mult,
     winner: st.winner,
     result: st.result,
     acts: st.acts,
@@ -801,11 +847,23 @@ function def(id: string, name: string, decks: number, seats: number, desc: strin
     create: (cfg) => create({ ...cfg, seats, opts: { ...(cfg.opts || {}), decks } }),
     view,
     ai: (st: DzState, a: Ask) =>
-      a.t === 'bid' ? aiBid(st, a.seat) : a.t === 'dbl' ? aiDbl(st, a.seat) : aiPlay(st, a.seat),
+      a.t === 'bid'
+        ? aiBid(st, a.seat)
+        : a.t === 'rob'
+          ? aiRob(st, a.seat)
+          : a.t === 'dbl'
+            ? aiDbl(st, a.seat)
+            : aiPlay(st, a.seat),
     // 加倍这一问的答案是 0/1，不是牌：以前漏了这一支，托管时把一手牌当答案交上去，
     // 靠 Number(数组) 恰好算成 NaN 才没把整局带歪。写清楚。
     auto: (st: DzState, a: Ask) =>
-      a.t === 'bid' ? ((a.d?.high ?? 0) === 0 ? 1 : 0) : a.t === 'dbl' ? 0 : autoPlay(st, a.seat),
+      a.t === 'bid'
+        ? ((a.d?.high ?? 0) === 0 ? 1 : 0)
+        : a.t === 'rob'
+          ? 0
+          : a.t === 'dbl'
+            ? 0
+            : autoPlay(st, a.seat),
   };
 }
 

@@ -135,8 +135,11 @@ const multBreak = (v: any) => {
   const unit = (v.seats ?? 3) - 1;
   const boom = Math.pow(2, v.bombs || 0);
   // 只列「倍数是怎么来的」，总倍数由上面那行大字给，别在这里再算一遍同样的等式
+  // base 里已经混进了抢地主的翻倍，直接写「叫分 6」会看着像叫分算错
+  const robMul = v.robMul || 1;
   const chain = [
-    `叫分 ${base}`,
+    `叫分 ${v.bid || base}`,
+    robMul > 1 ? `抢地主 ×${robMul}` : '',
     boom > 1 ? `炸弹 ${v.bombs} 个 ×${boom}` : '',
     v.spring ? (lwinSpring(v) ? '春天 ×2' : '反春天 ×2') : '',
   ]
@@ -349,6 +352,11 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
             : `<button class="btn round${rec === x ? ' rec' : ''}" data-bid="${x}">${x} 分</button>`,
         )
         .join('');
+    } else if (ask.t === 'rob') {
+      // 抢地主：抢一次整局倍数翻一倍，抢到的人直接当地主
+      actions = `
+        <button class="btn" data-rob="1">抢地主</button>
+        <button class="btn ghost" data-rob="0">不抢</button>`;
     } else if (ask.t === 'dbl') {
       // 明牌：手牌亮给所有人看，整局倍数再 ×2，属于「赌一把」的选择，单独一个按钮
       actions = `
@@ -384,14 +392,18 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
         ? ask.d.high
           ? `有人叫到 ${ask.d.high} 分，要不要加？`
           : '轮到你叫分'
-        : ask.t === 'dbl'
-          ? '要不要加倍？'
-          : '轮到你出牌'
+        : ask.t === 'rob'
+          ? '要不要抢地主？抢了倍数翻倍'
+          : ask.t === 'dbl'
+            ? '要不要加倍？'
+            : '轮到你出牌'
       : v.phase === 'bid'
         ? `等 ${esc(nameOf(c, ask.seat))} 叫分…`
-        : v.phase === 'dbl'
-          ? `等 ${esc(nameOf(c, ask.seat))} 选加倍…`
-          : `等 ${esc(nameOf(c, ask.seat))} 出牌…`;
+        : v.phase === 'rob'
+          ? `等 ${esc(nameOf(c, ask.seat))} 决定抢不抢…`
+          : v.phase === 'dbl'
+            ? `等 ${esc(nameOf(c, ask.seat))} 选加倍…`
+            : `等 ${esc(nameOf(c, ask.seat))} 出牌…`;
 
   // 记牌器：每个点数「除了我手里，外面还剩几张」
   const RNK = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
@@ -410,7 +422,9 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
   el.innerHTML = `<div class="ddz">
     <div class="ddz-top">
       <div class="bot"><span class="tagx">底牌</span><span class="botc">${botCards}</span></div>
-      <div class="mult"><b>×${mult}</b><span>底分 ${v.mult ?? 1}${v.bombs ? ` · 炸弹 ${v.bombs}` : ''}</span></div>
+      <div class="mult"><b>×${mult}</b><span>底分 ${v.bid ?? 1}${
+        v.robMul && v.robMul > 1 ? ` · 抢 ×${v.robMul}` : ''
+      }${v.bombs ? ` · 炸弹 ${v.bombs}` : ''}</span></div>
       ${
         // 同机轮流是几个人轮着一台手机，托管替谁打都说不清，这个模式不给
         c.table.mode === 'local'
@@ -481,6 +495,9 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
   });
   el.querySelectorAll('[data-dbl]').forEach((n) => {
     (n as HTMLElement).onclick = () => c.answer(Number((n as HTMLElement).dataset.dbl));
+  });
+  el.querySelectorAll('[data-rob]').forEach((n) => {
+    (n as HTMLElement).onclick = () => c.answer(Number((n as HTMLElement).dataset.rob));
   });
   const pb = el.querySelector('[data-play]') as HTMLElement | null;
   if (pb)

@@ -493,3 +493,84 @@ describe('斗地主·两副牌牌型', () => {
     expect(detect([3, 4, 5, 6])).toBeNull(); // 四张不成顺
   });
 });
+
+describe('抢地主：叫分之后还有一轮抢，抢一次倍数翻一倍', () => {
+  it('三家都不抢时地主就是叫分最高的人，倍数等于叫分', () => {
+    const s = new Session(doudizhu3, { seed: 8801, seats: 3, opts: {} });
+    let robbed = false;
+    while (s.ask) {
+      const a = s.ask;
+      // 抢地主这一问一律不抢；叫分照常抢 3 分，保证有人叫
+      s.answer(a.t === 'rob' ? 0 : a.t === 'bid' ? 3 : doudizhu3.ai(s.state, a));
+      if (a.t === 'rob') robbed = true;
+      if ((s.state as any).phase === 'dbl') break;
+    }
+    const st: any = s.state;
+    expect(robbed).toBe(true); // 叫分完确实问了抢地主
+    expect(st.rob.every((x: number) => x === 0)).toBe(true);
+    expect(st.mult).toBe(3);
+  });
+
+  it('有人抢时地主换成抢的人，倍数翻一倍', () => {
+    const s = new Session(doudizhu3, { seed: 8802, seats: 3, opts: {} });
+    let highSeat = -1;
+    let robber = -1;
+    while (s.ask) {
+      const a = s.ask;
+      if (a.t === 'bid') {
+        s.answer(3);
+        highSeat = a.seat;
+      } else if (a.t === 'rob') {
+        if (robber < 0) {
+          robber = a.seat;
+          s.answer(1);
+        } else s.answer(0);
+      } else doudizhu3.ai(s.state, a);
+      if ((s.state as any).phase === 'dbl') break;
+    }
+    const st: any = s.state;
+    expect(robber).toBeGreaterThanOrEqual(0);
+    expect(st.landlord).toBe(robber);
+    expect(st.landlord).not.toBe(highSeat);
+    expect(st.mult).toBe(6); // 3 分 × 抢一次 2
+    expect(st.hand[robber].length).toBe(20); // 抢到的人拿了底牌
+    expect(st.hand[highSeat].length).toBe(17);
+  });
+
+  it('最多抢两圈：第三家抢完之后不会再无限来回问', () => {
+    const s = new Session(doudizhu3, { seed: 8803, seats: 3, opts: {} });
+    let robAsks = 0;
+    while (s.ask) {
+      const a = s.ask;
+      if (a.t === 'bid') s.answer(3);
+      else if (a.t === 'rob') {
+        robAsks++;
+        s.answer(robAsks <= 2 ? 1 : 0); // 前两次都抢
+      } else doudizhu3.ai(s.state, a);
+      if ((s.state as any).phase === 'dbl') break;
+    }
+    const st: any = s.state;
+    expect(robAsks).toBeLessThanOrEqual(4); // 两圈 × 每圈最多两家（3 人局）
+    expect(st.mult).toBe(3 * Math.pow(2, st.rob.filter((x: number) => x).length));
+  });
+
+  it('四人局抢完地主只剩 33 张、其余三家各 25 张', () => {
+    const s = new Session(doudizhu4, { seed: 8804, seats: 4, opts: {} });
+    let robber = -1;
+    while (s.ask) {
+      const a = s.ask;
+      if (a.t === 'bid') s.answer(3);
+      else if (a.t === 'rob') {
+        if (robber < 0) {
+          robber = a.seat;
+          s.answer(1);
+        } else s.answer(0);
+      } else doudizhu4.ai(s.state, a);
+      if ((s.state as any).phase === 'dbl') break;
+    }
+    const st: any = s.state;
+    expect(st.landlord).toBe(robber);
+    expect(st.hand[robber].length).toBe(33);
+    expect(st.hand.filter((h: number[], i: number) => i !== robber).map((h: number[]) => h.length)).toEqual([25, 25, 25]);
+  });
+});
