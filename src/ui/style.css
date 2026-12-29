@@ -3261,14 +3261,34 @@ input.txt::placeholder {
     height: auto;
     justify-content: flex-start;
   }
+  /* 军棋棋盘是 5 列 ×12 行的竖长条，横屏矮屏上最容易只剩一小截：
+     以前这里留了 112px 给标题和底部按钮，390 高的屏棋盘只有 85×210px，
+     格子 17px、单字 14px 顶满，看着像字挤在格子边上。
+     现在只留 96px（标题 44 + 底部一排约 40 刚好），棋盘能到 122×294，格子 24px。 */
   .tablewrap:has(> .center > .jq) > .center.fit > .jq {
-    height: calc(100dvh - 112px);
+    height: calc(100dvh - 110px);
     width: auto;
-    max-width: calc((100dvh - 112px) * 5 / 12);
+    max-width: calc((100dvh - 108px) * 5 / 12);
     margin: 0;
+    padding: 0;
+  }
+  /* 棋子里的行高别继承父级的 1.45：320 高的屏格子只有 13px，继承下来内容高 17px，
+     单字纵向顶出格子（实测 568×320 / 640×360 各 20 个棋子超 4px）。改成居中单行。 */
+  .jq .p {
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  /* 棋盘 + 右侧说明整组居中：原来 mine 吃满剩余宽度，棋盘贴在最左，
+     844 宽的屏右侧空出近 300px，看着像摆歪了。给 mine 一个上限宽度，
+     整组就能落在屏幕中间，说明文字也不会拉成一长条。 */
+  .tablewrap:has(> .center > .jq) {
+    justify-content: center;
   }
   .tablewrap:has(> .center > .jq) > .mine {
-    flex: 1 1 auto;
+    flex: 0 1 auto;
+    max-width: 300px;
     min-width: 0;
     justify-content: center;
     text-align: left;
