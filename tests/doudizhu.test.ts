@@ -619,3 +619,39 @@ describe('明牌：挪到叫地主之前单独问一次', () => {
     expect(mingSeat).toBeGreaterThanOrEqual(0);
   });
 });
+
+/* 明牌是拿「牌被看光」换「自己那份翻倍」，对手 AI 必须真用上这份信息，
+ *  否则明牌就是白拿一倍。这两条钉住新逻辑的两个分支：
+ *  ① 上家明牌、他剩一张、我手里只有 2 —— 算得出他接不住，就该甩 2 抢回牌权；
+ *  ② 同一局面没人明牌 —— 回到原来「不越级跟小牌」，宁可过。 */
+describe('明牌信息 AI 用得上', () => {
+  // 牌编码 3..15（2 记作 15）、小王 16、大王 17；rank[id] 才是点数
+  const rig = (ming: number) => {
+    const s = doudizhu3.create({ seed: 7, seats: 3, opts: {} } as any);
+    const st: any = (s as any).state;
+    const ids = (want: number, n: number, skip = 0): number[] => {
+      const all: number[] = [];
+      for (let i = 0; i < st.rank.length; i++) if (st.rank[i] === want) all.push(i);
+      return all.slice(skip, skip + n);
+    };
+    const threes = ids(3, 2);
+    st.landlord = 1;
+    st.hand[0] = [];
+    st.hand[1] = ids(9, 1); // 上家手里只剩一张 9：他只要能压我一轮，下一手就走完
+    st.hand[2] = [...ids(15, 1), threes[0]]; // 我手里一张 2 + 一张 3（3 压不住 3）
+    st.ming = [0, ming, 0];
+    st.last = { seat: 1, cards: [threes[1]], pat: detect([3])! };
+    st.turn = 2;
+    return st;
+  };
+  it('上家明牌且他接不住：AI 甩 2 抢牌权，不留在手里看着自己输', () => {
+    const st = rig(1);
+    const mv = doudizhu3.ai(st, { t: 'play', seat: 2, d: {} } as any) as number[];
+    expect(mv.map((c) => st.rank[c])).toEqual([15]);
+  });
+  it('没人明牌时同一局面仍然「不拿 2 去顶 3」', () => {
+    const st = rig(0);
+    const mv = doudizhu3.ai(st, { t: 'play', seat: 2, d: {} } as any) as number[];
+    expect(mv).toEqual([]);
+  });
+});

@@ -2691,17 +2691,26 @@ input.txt::placeholder {
 }
 .ddz .mingstrip .cards {
   display: flex;
-  flex: none;
+  /* 17 张牌别挤成一排看不清点数：允许换行，靠 gap 拉开 */
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: 2px;
+  min-width: 0;
 }
 .ddz .mingstrip .cards .card {
   width: 22px;
   height: 30px;
-  margin-left: -11px;
-  transform: scale(0.92);
-  transform-origin: left center;
-}
-.ddz .mingstrip .cards .card:first-child {
   margin-left: 0;
+  flex: none;
+}
+/* 明牌条上一张小牌只有 22px 宽，保留角标点数 + 中央大花色就够认了，
+ *  中间那个小花色挤在 30px 高里会把点数挤糊。 */
+.ddz .mingstrip .cards .card .s {
+  display: none;
+}
+.ddz .mingstrip .cards .card .r {
+  font-size: 9px;
+  line-height: 1.05;
 }
 .ddz .x2.ming {
   background: #a4552a;

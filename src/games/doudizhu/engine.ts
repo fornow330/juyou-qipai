@@ -434,10 +434,22 @@ function aiPlay(st: DzState, seat: number): number[] {
   const hand = st.hand[seat];
   const last = st.last && st.last.seat !== seat ? st.last : null;
   const moves = genMoves(hand, st.rank);
+  // 明牌：对手把整手牌摊在桌上，这里就把他们「能压什么」全算出来（每人只算一次）。
+  // 以前明牌只翻明牌者自己那一份，AI 完全当没看见，等于明牌白拿一倍。
+  const shownIdx: number[] = [];
+  for (let s = 0; s < st.seats; s++) if (s !== seat && (st.ming || [])[s]) shownIdx.push(s);
+  const shownMoves = shownIdx.map((s) => genMoves(st.hand[s], st.rank));
+  // 只有明牌的人进残局（手里还剩十来张）才逐张推算：整手 17 张摆着也看不清能接什么，
+  // 真这么算，AI 等于替玩家把整局读透——实测明牌惩罚从「约两倍」飙到七倍，没人敢明牌了。
+  const readable = shownIdx.length > 0 && shownIdx.every((s) => st.hand[s].length <= 10);
+  const cannotBeat = (k: number, pat: Pat) => !shownMoves[k].some((x) => beats(pat, x.pat));
   if (!last) {
     // 自由出牌：能一次走完就走完
     const finish = moves.find((m) => m.cards.length === hand.length);
     if (finish) return finish.cards;
+    // 试过在这里也「挑一手明牌对手接不住的最长牌型」先甩，实测明牌惩罚从约 2.6 倍
+    // 飙到 5.6 倍（400 局：-0.59 → -1.55 → -5.17 分/局），等于明牌自杀，撤回。
+    // 领出阶段只当看不清，跟牌阶段才用已知牌算「他到底接不接得住」。
     const cand = moves
       .filter((m) => m.pat.k !== 'bomb' && m.pat.k !== 'rocket')
       .sort((a, b) => a.pat.main - b.pat.main || b.pat.n - a.pat.n);
@@ -484,14 +496,23 @@ function aiPlay(st: DzState, seat: number): number[] {
   // 队友打出牌，农民不顶，让他走（原条件写反了，剩牌少时反而去压队友）
   const sameSide = st.landlord !== seat && st.landlord !== last.seat;
   if (sameSide) return [];
+  // 明牌：上家把整手牌亮出来了，这里当真信息用——他知道我剩什么，我也知道他剩什么
+  const knK = last ? shownIdx.indexOf(last.seat) : -1;
+  const clinch = (m: Move) => knK >= 0 && readable && cannotBeat(knK, m.pat);
   if (safe.length) {
     const best = safe.slice().sort(cheap)[0];
     // 不越级跟牌：对方领出的是 3~10 的小牌，自己手里只有 2/王 压得住时宁可过。
     // 原来这里「有得压就压」，AI 会拿唯一的 2 去跟一张 3，等于白送牌力，
     // 打完两轮手里全剩小牌，牌权就再也没拿回来过。
-    if (best.pat.main >= 15 && best.pat.main - need.main >= (need.main <= 10 ? 4 : 6)) return [];
+    // 例外：上家明牌、且算得出他这手接不住——这一手就是稳拿牌权，大牌该甩就甩。
+    if (!clinch(best) && best.pat.main >= 15 && best.pat.main - need.main >= (need.main <= 10 ? 4 : 6)) return [];
     return best.cards;
   }
+  // 明牌还能算得更准：他手里就有「一手走完」的牌型，这时过牌等于认输，
+  // 唯一的活路是打一手他接不住的（他压不住就轮到我领出，他那手就废了）。
+  const clinched = ok.filter((m) => clinch(m)).sort(cheap);
+  if (knK >= 0 && readable && ok.length && shownMoves[knK].some((m) => m.cards.length === st.hand[last.seat].length))
+    return clinched.length ? clinched[0].cards : [];
   // 对手（多半是地主）剩牌不多时必须拦：5 张以内他一手三带二就能走完，
   // 这时候不能再留着炸弹看戏。原先写 <=2，农民只能眼看地主 5 张一把跑掉。
   if (oppLeft <= 5 && ok.length) return ok.slice().sort(cheap)[0].cards;
