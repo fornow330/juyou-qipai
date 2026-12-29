@@ -2696,11 +2696,23 @@ input.txt::placeholder {
 }
 .ddz .mingstrip .cards {
   display: flex;
-  /* 17 张牌别挤成一排看不清点数：允许换行，靠 gap 拉开 */
+  /* 换行版在四人局两人同时明牌时要占 4 行、130 多高，把出牌按钮顶到屏幕外（320/390 都溢出）。
+   *  改成一行横着滑：牌高只有 30，点数照看，竖直空间省下来给牌桌 */
   flex: 1 1 auto;
-  flex-wrap: wrap;
-  gap: 2px;
+  flex-wrap: nowrap;
+  gap: 3px;
   min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 2px;
+  -webkit-overflow-scrolling: touch;
+}
+.ddz .mingstrip .cards::-webkit-scrollbar {
+  height: 3px;
+}
+.ddz .mingstrip .cards::-webkit-scrollbar-thumb {
+  background: rgba(232, 197, 106, 0.45);
+  border-radius: 2px;
 }
 .ddz .mingstrip .cards .card {
   width: 22px;
@@ -3416,5 +3428,34 @@ input.txt::placeholder {
   }
   .ddz .mult b {
     font-size: 15px;
+  }
+}
+
+/* 320 窄屏的麻将手牌：14 张一字排开每张只能分到 21px，牌名被压到 6px 根本认不出。
+ *  这里让手牌折成两排、每张回到 26×36，牌面才看得清（页面下方本来就空着，占得起高度）。
+ *  同样必须写在矮屏档之后 */
+@media (max-width: 360px) {
+  .mj .myrow {
+    flex-wrap: wrap;
+    gap: 2px 1px;
+    align-items: flex-end;
+  }
+  .mj .myrow .tile,
+  .mj .myrow.tight .tile {
+    flex: 0 0 auto;
+    width: 26px;
+    max-width: 26px;
+    height: 36px;
+    margin: 0;
+    font-size: 11px;
+  }
+  .mj .myrow .tile .mg {
+    font-size: 16px;
+  }
+  .mj .myrow .tile .mn {
+    font-size: 8px;
+  }
+  .mj .myrow .gap {
+    width: 8px;
   }
 }
