@@ -408,7 +408,7 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
           ? `有人叫到 ${ask.d.high} 分，要不要加？`
           : '轮到你叫分'
         : ask.t === 'show'
-          ? '要不要明牌？手牌亮给全桌，自己那份翻倍'
+          ? '要不要明牌？手牌亮给全桌 —— 之后就轮到电脑按你剩的牌算计了，换来自己那份 ×2'
           : ask.t === 'rob'
             ? '要不要抢地主？抢了倍数翻倍'
             : ask.t === 'dbl'
