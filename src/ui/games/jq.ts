@@ -218,7 +218,15 @@ export function renderJq(el: HTMLElement, c: Ctx) {
   const layMap = new Map<number, number>();
   if (setup && layout) for (const p of layout) layMap.set(p.c, p.t);
   const myCells = new Set(ownCells(c.mySeat));
-  const targets = (v.moves || []).filter((m: any) => m.from === sel).map((m: any) => m.to);
+  const steps = (v.moves || []).filter((m: any) => m.from === sel);
+  const targets = steps.map((m: any) => m.to);
+  // 斜着走一步的落点单独标出来：军棋的斜线只长在行营身上，一个点看不出它是
+  // 从圆圈里斜出来的还是普通格斜穿的，标成青色玩家才知道「这一步是靠行营才有的」
+  const diagSet = new Set(
+    steps
+      .filter((m: any) => Math.abs(cx(m.to) - cx(sel)) === 1 && Math.abs(cy(m.to) - cy(sel)) === 1)
+      .map((m: any) => m.to),
+  );
 
   const cells: string[] = [];
   for (let y = 0; y < 12; y++) {
@@ -238,14 +246,14 @@ export function renderJq(el: HTMLElement, c: Ctx) {
         const hidden = piece.hidden || !piece.t;
         const mine = piece.o === c.mySeat;
         // 能吃的敌子要看得出来：以前只有空格目标画金点，敌人占着的格子一点提示都没有
-        if (!mine && targets.includes(i)) cls.push('atk');
+        if (!mine && targets.includes(i)) cls.push(diagSet.has(i) ? 'atk diag' : 'atk');
         // 亮明的敌子挂个「敌」角标：整盘都是同形状的小方块，光靠底色分敌我，
         // 残局里混在一起容易把自己的子和对手亮出来的子数串
         const tag = !mine && !hidden ? '<i class="fk">敌</i>' : '';
         const label = hidden ? '?' : T_NAME[piece.t] || '?';
         inner = `<div class="p ${mine ? '' : 'foe'} ${sel === i ? 'sel' : ''}" data-s="${shortOf(label)}">${tag}<span class="pt">${label}</span></div>`;
       } else if (targets.includes(i)) {
-        cls.push('move');
+        cls.push(diagSet.has(i) ? 'move diag' : 'move');
       }
       cells.push(`<div class="${cls.join(' ')}" data-cell="${i}">${inner}</div>`);
     }

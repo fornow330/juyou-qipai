@@ -613,6 +613,15 @@ input.txt::placeholder {
   background: rgba(232, 197, 106, 0.7);
 }
 /* 目标格上站着敌子：空格是金点，敌子外面套一圈金边 */
+.jq .c.move.diag::after {
+  /* 斜向落点换成青色：斜线是行营特有的，颜色一分，玩家就不会以为普通格也能斜着走 */
+  background: rgba(120, 224, 200, 0.78);
+  inset: 24%;
+}
+.jq .c.atk.diag::after {
+  box-shadow: inset 0 0 0 2px rgba(120, 224, 200, 0.9);
+  background: rgba(120, 224, 200, 0.14);
+}
 .jq .c.atk::after {
   content: '';
   position: absolute;
