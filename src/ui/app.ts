@@ -138,7 +138,7 @@ export class App {
         last
           ? `<div class="panel" style="margin-top:14px"><div class="row">
               <span class="tag" style="color:var(--muted);font-size:12px">上次</span>
-              <span class="code" style="flex:1">${last.code}${last.game ? ` · ${esc(last.game)}` : ''}</span>
+              <span style="flex:1;min-width:0;font-size:14px">${last.code}${last.game ? ` · ${esc(last.game)}` : ''}</span>
               <button class="btn sm" data-act="rejoin">回到房间</button>
             </div></div>`
           : ''
