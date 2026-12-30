@@ -4,7 +4,7 @@ import { SUITS, fanOf, suitOf, tileName, tingOf } from '../../games/mahjong/engi
 import { pseat } from './seat';
 import { sfxClack, sfxHu, sfxLose, sfxPass, sfxStep, sfxWin } from '../sfx';
 import { recordOnce, recText } from '../record';
-import { totLine } from './overbox';
+import { shrinkOver, totLine } from './overbox';
 
 let sel: number[] = [];
 let lastQid = -1;
@@ -552,7 +552,8 @@ function overlay(c: Ctx, v: any) {
       const row = t.closest('.winrow') as HTMLElement;
       if (row) row.classList.toggle('open');
     } else if (t.hasAttribute('data-close') || t === div) {
-      div.remove();
+      // 收起而不是删掉：牌面要看，「再来一局 / 等房主」得留在右下角
+      shrinkOver(div, c.table.mode !== 'guest');
       // shownOver 保持 true：关掉结算层只是收起它，不是要在下一帧重新弹出来
       c.table.emit();
     }

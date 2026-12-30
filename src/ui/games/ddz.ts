@@ -3,7 +3,7 @@ import type { Ctx } from '../app';
 import { RANK_TXT, SUIT_TXT, beats, bidLevel, detect, genMoves, handPower, hintMoves } from '../../games/doudizhu/engine';
 import { sfxBomb, sfxChip, sfxLose, sfxPass, sfxPlay, sfxWin } from '../sfx';
 import { recordOnce, recText } from '../record';
-import { totLine } from './overbox';
+import { shrinkOver, totLine } from './overbox';
 
 /* 界面照欢乐斗地主摆：自己在下、对手左右、底牌和倍数在顶、出过的牌摆在桌子中间，
    叫分 / 不出用气泡贴在头像边上。出牌规则和锁步同步都在引擎里，这里只管好看、好点。 */
@@ -641,8 +641,8 @@ function overlay(el: HTMLElement, c: Ctx, v: any) {
       shownOver = false;
       c.table.restart({ seed: (Date.now() % 100000) + 7, seats: c.table.seats.length, opts: {} });
     } else if (t.hasAttribute('data-close') || t === div) {
-      // 只是关掉看看牌面：本局别再自动弹回来
-      div.remove();
+      // 只是关掉看看牌面：本局别再自动弹回来，但开局入口要留在右下角
+      shrinkOver(div, canAgain);
     }
   };
 }

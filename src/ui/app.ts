@@ -117,6 +117,8 @@ export class App {
     if (back && !readHostSaved()) {
       setTimeout(() => {
         if (this.screen !== 'home' || this.table) return;
+        // 先把房间码记上：否则进房后顶栏会先空一帧「房间」，看着像没进对房间
+        this.code = back.code;
         this.doJoin(back.code, 2).then(() => {
           if (this.table) this.toast('已回到房间');
         });

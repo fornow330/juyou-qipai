@@ -11,6 +11,16 @@ function dismissedOf(c: any): Set<string> {
 }
 const fallback = new Set<string>();
 
+/** 关掉结算层不是把它删掉：牌面要看，但开局入口不能跟着一起消失。
+ *  以前「看看棋盘」一点，整层没了，房主再想开一局只能退出重进；
+ *  客人那头会拿到一颗点了没反应的「再来一局」空壳。 */
+export function shrinkOver(div: HTMLElement, canAgain: boolean) {
+  div.classList.add('mini');
+  div.innerHTML = canAgain
+    ? '<button class="btn sm" data-again>再来一局</button>'
+    : '<div class="sub" style="margin:0">等房主开下一局</div>';
+}
+
 export function showOver(
   key: string,
   title: string,
@@ -49,8 +59,7 @@ export function showOver(
       // 收成右下角一颗小按钮，而不是整个删掉：
       // 棋盘要看得见，但「再来一局」的入口不能跟着一起消失（以前关掉就只剩退房一条路）
       dismissed.add(key);
-      div.classList.add('mini');
-      div.innerHTML = '<button class="btn sm" data-again>再来一局</button>';
+      shrinkOver(div, canAgain);
     }
   };
 }
