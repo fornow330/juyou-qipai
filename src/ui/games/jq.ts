@@ -109,8 +109,18 @@ function boardSvg() {
     }
     G.push(`<line x1="${ax.toFixed(3)}" y1="${ay.toFixed(3)}" x2="${bx.toFixed(3)}" y2="${by.toFixed(3)}" />`);
   };
-  const rail = (x1: number, y1: number, x2: number, y2: number) =>
-    L.push(`<line class="r" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" />`);
+  /* 铁路画成双轨：以前一条单线和公路长一个样，缩到手机上整盘只剩一片细线，
+     看不出哪条能一口气跑到底。两条平行线一摆，铁路和公路立刻分得开。 */
+  const rail = (x1: number, y1: number, x2: number, y2: number) => {
+    const off = 0.085;
+    if (y1 === y2) {
+      L.push(`<line class="r" x1="${x1}" y1="${y1 - off}" x2="${x2}" y2="${y2 - off}" />`);
+      L.push(`<line class="r" x1="${x1}" y1="${y1 + off}" x2="${x2}" y2="${y2 + off}" />`);
+    } else {
+      L.push(`<line class="r" x1="${x1 - off}" y1="${y1}" x2="${x2 - off}" y2="${y2}" />`);
+      L.push(`<line class="r" x1="${x1 + off}" y1="${y1}" x2="${x2 + off}" y2="${y2}" />`);
+    }
+  };
 
   // 公路：横竖相邻都连着。以前整张盘只画了铁路，斜着走行营看起来像凭空多出来的走法
   for (let y = 0; y < 12; y++) {

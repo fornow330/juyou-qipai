@@ -548,9 +548,10 @@ input.txt::placeholder {
   stroke-width: 0.018;
 }
 .jq .jqgrid line.r {
-  stroke: rgba(232, 197, 106, 0.62);
-  stroke-width: 0.085;
-  stroke-linecap: round;
+  stroke: rgba(240, 208, 122, 0.72);
+  /* 双轨各 0.05：两条加起来比原来的单线略宽，但空隙让「铁路」两个字立得住 */
+  stroke-width: 0.05;
+  stroke-linecap: butt;
 }
 .jq .jqgrid circle.cp {
   fill: rgba(232, 197, 106, 0.07);
