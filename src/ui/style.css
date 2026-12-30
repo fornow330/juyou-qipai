@@ -3792,6 +3792,9 @@ input.txt::placeholder {
 /* 麻将竖屏：牌池被 3×3 网格撑到半屏，四家「还没打牌」缩在四角、中间一片空 */
 @media (max-width: 560px) and (orientation: portrait) {
   .mj .mj-pool {
-    max-height: 46vh;
+    /* 46vh 是按「竖屏最多半屏」定的。这条在文件末尾，比上面那条 var() 更靠后，
+       同权重会把 fitPool 算出来的上限整个盖掉（320×568 上 46vh=261px，还是撑出 53px）。
+       用 min() 取两者的小值：变量没设时就是 46vh，设了就听它。 */
+    max-height: min(46vh, var(--mj-pool-max, 46vh));
   }
 }
