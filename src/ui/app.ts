@@ -753,7 +753,9 @@ export class App {
           <input class="txt" id="chat-in" maxlength="40" placeholder="说点什么…" />
           <button class="btn sm" data-send>发送</button>
         </div>
-        <div style="height:14px"></div>
+        <div style="height:10px"></div>
+        <button class="btn ghost" data-close>关闭</button>
+        <div style="height:10px"></div>
       </div>`;
       const boxNow = sheet.querySelector('#chatlines') as HTMLElement | null;
       if (boxNow && atBottom) boxNow.scrollTop = boxNow.scrollHeight;
@@ -772,7 +774,7 @@ export class App {
           t.sendChat(inp.value);
           inp.value = '';
           draw();
-        } else if (el === sheet) {
+        } else if (el === sheet || el.hasAttribute('data-close')) {
           off?.();
           off = null;
           sheet.remove();

@@ -369,25 +369,32 @@ export function randomSetup(r: Rng, seat: number): { c: number; t: number }[] {
   return out;
 }
 
-function validSetup(list: { c: number; t: number }[], seat: number): boolean {
-  if (!Array.isArray(list) || list.length !== 25) return false;
+/** 布阵哪里不合规：合规返回空串。UI 拿它在「确认布阵」前先拦一道，
+ *  免得玩家摆了半天，提交上去被引擎静默换成随机阵（以前就是这样，白摆）。 */
+export function setupProblem(list: { c: number; t: number }[], seat: number): string {
+  if (!Array.isArray(list) || list.length !== 25) return '棋子数量不对（要 25 枚）';
   const mine = new Set(ownCells(seat).filter((c) => !isCamp(c)));
   const seen = new Set<number>();
   const types: number[] = [];
   for (const it of list) {
-    if (!it || !mine.has(it.c) || seen.has(it.c)) return false;
-    if (!(PIECES as number[]).includes(it.t)) return false;
-    if (it.t === T.Dilei && localRow(cy(it.c), seat) > 1) return false;
-    if (it.t === T.Junqi && !hqOf(seat).includes(it.c)) return false;
+    if (!it || !mine.has(it.c) || seen.has(it.c)) return '有棋子放在了行营里或者两枚叠在一格';
+    if (!(PIECES as number[]).includes(it.t)) return '棋子种类不对';
+    if (it.t === T.Dilei && localRow(cy(it.c), seat) > 1) return '地雷只能放最后两排';
+    if (it.t === T.Junqi && !hqOf(seat).includes(it.c)) return '军旗必须放在大本营';
     // 炸弹不能放前线第一排（电脑布阵一直守着这条，人手摆也不能例外）
-    if (it.t === T.Zhadan && localRow(cy(it.c), seat) === 5) return false;
+    if (it.t === T.Zhadan && localRow(cy(it.c), seat) === 5) return '炸弹不能放前线第一排';
     // 大本营里的子再也动不了，只允许军旗和地雷
-    if (isHQ(it.c) && it.t !== T.Junqi && it.t !== T.Dilei) return false;
+    if (isHQ(it.c) && it.t !== T.Junqi && it.t !== T.Dilei) return '大本营只放得下军旗和地雷';
     seen.add(it.c);
     types.push(it.t);
   }
   const want = PIECES.slice().sort().join();
-  return types.sort().join() === want;
+  if (types.sort().join() !== want) return '棋子配比不对（司令1军长1…军旗1）';
+  return '';
+}
+
+function validSetup(list: { c: number; t: number }[], seat: number): boolean {
+  return setupProblem(list, seat) === '';
 }
 
 /* ---------------- 电脑 ---------------- */
@@ -469,7 +476,12 @@ export function create(cfg: GameCfg): { state: JqState; flow: Flow } {
     for (let s = 0; s < 2; s++) {
       const ans: any = yield ask({ t: 'setup', seat: s });
       let list = ans;
-      if (!validSetup(list, s)) list = randomSetup(r, s);
+      if (!validSetup(list, s)) {
+        // 走到这里说明客户端没拦住（联机端直接调了 answer）。别静默吞掉，
+        // 记一笔到对局日志里，双方复盘时能看出这局的阵是被换过的
+        st.log.push(`第${s + 1}家布阵不合规（${setupProblem(list, s) || '未知原因'}），已自动换阵`);
+        list = randomSetup(r, s);
+      }
       for (const it of list) st.pieces.push({ o: s, t: it.t, c: it.c, dead: false, rev: false });
       yield say({ ev: 'ready', seat: s });
     }

@@ -8,6 +8,11 @@ import { availFor, makeFit } from './fit';
 import { PIECE_TXT, START, colorOf, idx, legalMoves, typeOf } from '../../games/xiangqi/engine';
 
 let xsel = -1;
+/** 增量渲染缓存：.xq 骨架、90 个格子节点、上一局的 Session（换了局要重建） */
+let xqEl: HTMLElement | null = null;
+let xqCells: HTMLElement[] = [];
+let xqSess: any = null;
+let tapFnX: (i: number) => void = () => {};
 /** 棋谱是否摊开：默认摊开（象棋不带记谱等于走完就忘），但收起后必须记得住，
  *  否则每走一步重绘又自己弹回来，那个「▾」点了跟没点一样 */
 // 棋谱默认收起：一展开就是几百像素，小屏和横屏会被顶出屏幕外，棋盘之外的内容全要滚
@@ -37,11 +42,12 @@ function gridSvg() {
   return `<svg class="xqgrid" viewBox="0 0 9 10" preserveAspectRatio="none" aria-hidden="true">${L.join('')}</svg>`;
 }
 
-/** 上一步走出来的一步棋：起点到终点画一支箭头，别人一走完就能看清他动了哪个子 */
-function arrowSvg(last: any) {
+/** 上一步走出来的一步棋：起点到终点画一支箭头，别人一走完就能看清他动了哪个子。
+ *  执黑（座位 1）时整盘是翻过来摆的，箭头也得跟着翻，否则黑方看到的是镜像位置。 */
+function arrowSvg(last: any, flip: boolean) {
   if (!last || typeof last.from !== 'number' || typeof last.to !== 'number' || last.from < 0) return '';
-  const px = (i: number) => (i % 9) + 0.5;
-  const py = (i: number) => ((i / 9) | 0) + 0.5;
+  const px = (i: number) => (flip ? 8 - (i % 9) : i % 9) + 0.5;
+  const py = (i: number) => (flip ? 9 - ((i / 9) | 0) : (i / 9) | 0) + 0.5;
   const x1 = px(last.from),
     y1 = py(last.from),
     x2 = px(last.to),
@@ -83,7 +89,7 @@ export function renderXq(el: HTMLElement, c: Ctx) {
   const board: number[] = v.board;
   const targets = xsel >= 0 ? legalMoves(board, xsel) : [];
 
-  const cells: string[] = [];
+  const cells: { i: number; cls: string; inner: string }[] = [];
   for (let dy = 0; dy < 10; dy++) {
     for (let dx = 0; dx < 9; dx++) {
       const x = flip ? 8 - dx : dx;
@@ -106,10 +112,13 @@ export function renderXq(el: HTMLElement, c: Ctx) {
         const t = typeOf(p);
         const txt = (PIECE_TXT as Record<number, string[]>)[t]?.[col] ?? '?';
         cls.push('has');
-        cells.push(`<div class="${cls.join(' ')}" data-cell="${i}">
-          <div class="p ${col === 0 ? 'red' : 'blackc'} ${isSel ? 'sel' : ''}">${txt}</div></div>`);
+        cells.push({
+          i,
+          cls: cls.join(' '),
+          inner: `<div class="p ${col === 0 ? 'red' : 'blackc'} ${isSel ? 'sel' : ''}">${txt}</div>`,
+        });
       } else {
-        cells.push(`<div class="${cls.join(' ')}" data-cell="${i}">${isT ? '<div class="dot"></div>' : ''}</div>`);
+        cells.push({ i, cls: cls.join(' '), inner: isT ? '<div class="dot"></div>' : '' });
       }
     }
   }
@@ -132,88 +141,105 @@ export function renderXq(el: HTMLElement, c: Ctx) {
       });
     }
   }
-  el.innerHTML = `<div class="tablewrap">
-    <div class="opps">
-      ${pseat({
-        seat: opp,
-        name: oppName,
-        tag: sideTxt(opp).slice(0, 1),
-        meta: sideTxt(opp),
-        turn: v.turn === opp,
-        away: !!c.table.seats[opp]?.away,
-      })}
-    </div>
-    <div class="center fit">
-      <div class="xq">${gridSvg()}${arrowSvg(v.last)}${cells.join('')}<div class="riverband">楚 河　　汉 界</div></div>
-    </div>
-    <div class="mine" style="flex-shrink:0">
-      ${
-        v.phase !== 'over' && v.checkSeat >= 0
-          ? v.checkSeat === c.mySeat
-            ? '<div class="checkbar me">被将军！必须应将</div>'
-            : `<div class="checkbar">${esc(oppName)} 被将军</div>`
-          : ''
-      }
-      ${eatenHtml(c, v)}
-      <div class="tip">${v.phase === 'over' ? (v.winner === 2 ? `和棋：${v.reason}` : `${v.winner === c.mySeat ? '你赢了' : '你输了'}（${v.reason}）`) : myTurn ? `你执${sideTxt(c.mySeat)}，该你走` : `等 ${esc(c.table.seats[ask?.seat ?? -1]?.name || '')} 走棋…`}</div>
-      ${notesHtml(v)}
-      <div class="actions">
-        ${
-          c.table.mode === 'solo' && v.phase !== 'over' && (v.notes || []).length
-            ? '<button class="btn ghost sm" data-undo>悔棋</button>'
-            : ''
-        }
-      </div>
-    </div>
-  </div>`;
-
-  if (v.phase === 'over') {
-    const t = v.winner === 2 ? '和棋' : v.winner === c.mySeat ? '你赢了' : '你输了';
-    const sub =
-      v.winner === 2
-        ? esc(v.reason)
-        : v.reason === '绝杀'
-          ? `${v.winner === c.mySeat ? esc(oppName) : '你'}被将死`
-          : v.reason === '困毙'
-            ? `${v.winner === c.mySeat ? esc(oppName) : '你'}无子可动，困毙`
-            : v.reason === '长将判负'
-              ? `${v.winner === c.mySeat ? esc(oppName) : '你'}一直将军不肯变着，长将判负`
-              : esc(v.reason);
-    const seed = (c.table.session as any)?.cfg?.seed ?? 0;
-    const rec = recordOnce(c.def?.id || 'xiangqi', String(seed), v.winner === 2 ? 'd' : v.winner === c.mySeat ? 'w' : 'l');
-    showOver('xiangqi', t, sub, c, totLine(c), recText(rec), v.winner === c.mySeat);
-    // 底部那颗按钮先于结算层画出来，挂完就把重复的撤掉
-  } else clearOver('xiangqi');
-  const nh = el.querySelector('[data-notes]') as HTMLElement | null;
-  if (nh)
-    nh.onclick = () => {
-      notesOpen = !notesOpen;
-      nh.parentElement?.classList.toggle('open', notesOpen);
-      nh.innerHTML = nh.innerHTML.replace(/[▾▸]/, notesOpen ? '▾' : '▸');
+  /* 增量渲染（军棋那套搬过来）：以前每走一步整块 innerHTML 重来，90 格连同棋盘线、
+     箭头全部重建，手机上量到 9.6ms/步，是五款里最慢的。现在骨架只搭一次，之后按格 diff，
+     点击也从「90 格各绑一个 onclick」改成整盘委托一次。 */
+  const fresh = !xqEl || !el.contains(xqEl) || xqSess !== sess;
+  if (fresh) {
+    el.innerHTML = `<div class="tablewrap">
+      <div class="opps"></div>
+      <div class="center fit"><div class="xq">${gridSvg()}<div class="xqarw"></div>${cells
+        .map((p) => `<div class="${p.cls}" data-cell="${p.i}">${p.inner}</div>`)
+        .join(
+          '',
+        )}<div class="riverband">楚 河　　汉 界</div></div></div>
+      <div class="mine" style="flex-shrink:0"></div>
+    </div>`;
+    xqEl = el.querySelector('.xq') as HTMLElement;
+    xqSess = sess;
+    xqCells = Array.from(xqEl.querySelectorAll('.c')) as HTMLElement[];
+    /* 首建就把每格的「类名+内容」签名记下来：不记的话第一次增量会把 90 格全当变化重写一遍。 */
+    for (let k = 0; k < cells.length; k++) {
+      const n = xqCells[k];
+      if (n) n.dataset.h = `${cells[k].cls}|${cells[k].inner}`;
+    }
+    xqEl.onclick = (ev) => {
+      const t = (ev.target as HTMLElement).closest('.c') as HTMLElement | null;
+      if (t && t.dataset.cell != null) tapFnX(Number(t.dataset.cell));
     };
-  el.querySelectorAll('[data-cell]').forEach((n) => {
-    const cell = Number((n as HTMLElement).dataset.cell);
-    (n as HTMLElement).onclick = () => {
-      if (!myTurn || v.phase === 'over') return;
-      const p = board[cell];
-      if (xsel >= 0 && targets.includes(cell)) {
-        const from = xsel;
-        xsel = -1;
-        c.answer([from, cell]);
-        return;
+  } else {
+    for (let k = 0; k < cells.length; k++) {
+      const n = xqCells[k];
+      if (!n) continue;
+      const p = cells[k];
+      if (n.className !== p.cls) n.className = p.cls;
+      const hk = `${p.cls}|${p.inner}`;
+      if (n.dataset.h !== hk) {
+        n.innerHTML = p.inner;
+        n.dataset.h = hk;
       }
-      if (p && colorOf(p) === c.mySeat) {
-        // 点了走不动的子（比如塞了象眼的相）要说话，不然像棋盘坏了
-        const can = legalMoves(board, cell).length > 0;
-        xsel = xsel === cell ? -1 : cell;
-        renderXq(el, c);
-        if (!can) c.toast('这枚棋子现在走不动');
-        return;
-      }
-      xsel = -1;
-      renderXq(el, c);
-    };
+    }
+  }
+  // 箭头层：只有上一步或视角变了才重建
+  {
+    const arw = xqEl!.querySelector('.xqarw') as HTMLElement | null;
+    const asig = v.last && typeof v.last.from === 'number' ? `${v.last.from}>${v.last.to}:${flip ? 1 : 0}` : '';
+    if (arw && arw.dataset.sig !== asig) {
+      arw.dataset.sig = asig;
+      arw.innerHTML = arrowSvg(v.last, flip);
+    }
+  }
+  // 对手条、备注区：都是小文本块，照旧整块换
+  (el.querySelector('.opps') as HTMLElement).innerHTML = pseat({
+    seat: opp,
+    name: oppName,
+    tag: sideTxt(opp).slice(0, 1),
+    meta: sideTxt(opp),
+    turn: v.turn === opp,
+    away: !!c.table.seats[opp]?.away,
   });
+  (el.querySelector('.mine') as HTMLElement).innerHTML = `${
+    v.phase !== 'over' && v.checkSeat >= 0
+      ? v.checkSeat === c.mySeat
+        ? '<div class="checkbar me">被将军！必须应将</div>'
+        : `<div class="checkbar">${esc(oppName)} 被将军</div>`
+      : ''
+  }${eatenHtml(c, v)}<div class="tip">${
+    v.phase === 'over'
+      ? v.winner === 2
+        ? `和棋：${v.reason}`
+        : `${v.winner === c.mySeat ? '你赢了' : '你输了'}（${v.reason}）`
+      : myTurn
+        ? `你执${sideTxt(c.mySeat)}，该你走`
+        : `等 ${esc(c.table.seats[ask?.seat ?? -1]?.name || '')} 走棋…`
+  }</div>${notesHtml(v)}<div class="actions">${
+    c.table.mode === 'solo' && v.phase !== 'over' && (v.notes || []).length
+      ? '<button class="btn ghost sm" data-undo>悔棋</button>'
+      : ''
+  }</div>`;
+
+  /* 盘面点击：闭包每次渲染更新到这里，委托只绑过一次 */
+  tapFnX = (cell: number) => {
+    if (!myTurn || v.phase === 'over') return;
+    const p = board[cell];
+    if (xsel >= 0 && targets.includes(cell)) {
+      const from = xsel;
+      xsel = -1;
+      c.answer([from, cell]);
+      return;
+    }
+    if (p && colorOf(p) === c.mySeat) {
+      // 点了走不动的子（比如塞了象眼的相）要说话，不然像棋盘坏了
+      const can = legalMoves(board, cell).length > 0;
+      xsel = xsel === cell ? -1 : cell;
+      renderXq(el, c);
+      if (!can) c.toast('这枚棋子现在走不动');
+      return;
+    }
+    xsel = -1;
+    renderXq(el, c);
+  };
+
   const ud = el.querySelector('[data-undo]') as HTMLElement | null;
   if (ud)
     ud.onclick = () => {
@@ -222,7 +248,7 @@ export function renderXq(el: HTMLElement, c: Ctx) {
   const again = el.querySelector('[data-again]') as HTMLElement | null;
   if (again)
     again.onclick = () => c.table.restart({ seed: (Date.now() % 100000) + 3, seats: 2, opts: {} });
-  fitBoard(el);
+  if (fresh) fitBoard(el);
   scheduleFit(el);
 }
 
@@ -235,9 +261,11 @@ function fitBoard(el: HTMLElement) {
   if (!board || !box) return;
   const avail = availFor(el, box);
   const w = Math.min(box.clientWidth, avail * 0.9);
-  if (w > 120) {
-    // 宽高都给死：只给宽时，max-height:100% 会跟着被撑大的 .center 走，格子被拉长
-    const bw = Math.floor(w);
+  if (w <= 120) return;
+  // 宽高都给死：只给宽时，max-height:100% 会跟着被撑大的 .center 走，格子被拉长。
+  // 差得不多就不写——写一次 style 就多一次重排，实测每步白花 3ms 以上。
+  const bw = Math.floor(w);
+  if (Math.abs(board.offsetWidth - bw) > 3) {
     board.style.width = `${bw}px`;
     board.style.height = `${Math.floor((bw * 10) / 9)}px`;
   }

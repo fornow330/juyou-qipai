@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Session } from '../src/core/session';
-import { junqi, randomSetup, isCamp, isRail, legalMoves, cell, cx, cy, ownCells, hqOf, T, T_NAME } from '../src/games/junqi/engine';
+import { junqi, randomSetup, isCamp, isRail, legalMoves, cell, cx, cy, ownCells, hqOf, T, T_NAME, setupProblem } from '../src/games/junqi/engine';
 import { create } from '../src/games/junqi/engine';
 import { rng } from '../src/core/rng';
 
@@ -211,5 +211,35 @@ describe('军棋', () => {
     gb.phase = 'play';
     gb.turn = 0;
     expect(junqi.ai(gb, { t: 'move', seat: 0 } as any).to).toBe(cell(2, 4));
+  });
+
+  it('布阵校验：每种不合规都说得出来，合规的阵放行', () => {
+    const good = randomSetup(rng(99), 0);
+    expect(setupProblem(good, 0)).toBe('');
+    // 把军旗挪出大本营
+    const moved = good.map((p) => ({ ...p }));
+    const flag = moved.find((p) => p.t === T.Junqi)!;
+    const free = moved.find((p) => p.t !== T.Junqi && p.t !== T.Dilei)!;
+    const tc = flag.c;
+    flag.c = free.c;
+    free.c = tc;
+    expect(setupProblem(moved, 0)).toMatch(/军旗/);
+    // 地雷与第 3 排的一个普通子互换（直接改坐标会撞格，先命中「叠在一格」）
+    const mine2 = good.map((p) => ({ ...p }));
+    const dl = mine2.find((p) => p.t === T.Dilei)!;
+    const partner = mine2.find(
+      (p) => cy(p.c) === 9 && !isCamp(p.c) && p.t !== T.Junqi && p.t !== T.Dilei && p.t !== T.Zhadan,
+    )!;
+    const keep = dl.c;
+    dl.c = partner.c;
+    partner.c = keep;
+    expect(setupProblem(mine2, 0)).toMatch(/地雷/);
+    // 少一枚子
+    expect(setupProblem(good.slice(0, 24), 0)).toMatch(/25/);
+    // 行营里放子
+    const inCamp = good.map((p) => ({ ...p }));
+    const camp = ownCells(0).find((c) => isCamp(c))!;
+    inCamp[0] = { ...inCamp[0], c: camp };
+    expect(setupProblem(inCamp, 0)).not.toBe('');
   });
 });

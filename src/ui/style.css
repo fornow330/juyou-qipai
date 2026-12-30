@@ -450,6 +450,13 @@ input.txt::placeholder {
 .xq .xqgrid line:nth-child(-n + 10) {
   stroke-width: 1;
 }
+/* 箭头层容器：绝对铺满棋盘，里面那支 svg 只管画，点击穿透过去 */
+.xq .xqarw {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
 /* 上一步箭头：和棋盘同一套坐标（格心 = 整数 + 0.5） */
 .xq .xqarrow {
   position: absolute;

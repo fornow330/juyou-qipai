@@ -17,6 +17,7 @@ import {
   localRow,
   ownCells,
   randomSetup,
+  setupProblem,
 } from '../../games/junqi/engine';
 
 /* 横屏棋盘一格只有二十几像素，棋子要缩成单字。直接取名字第一个字会撞车：
@@ -221,7 +222,13 @@ export function renderJq(el: HTMLElement, c: Ctx) {
     }
     if (!layout || layFor !== c.mySeat) {
       const sv = loadSetup();
-      layout = sv ? applySetup(sv, c.mySeat) : randomSetup(rng(Date.now() & 0xffff), c.mySeat);
+      const saved = sv ? applySetup(sv, c.mySeat) : null;
+      // 存档可能是旧版本规则留下的，先验一遍：不合规就丢弃，别拿到一个提交上去就被换掉的阵
+      if (saved && !setupProblem(saved, c.mySeat)) layout = saved;
+      else {
+        if (saved) try { localStorage.removeItem(SETUP_KEY); } catch { /* 存不了就算了 */ }
+        layout = randomSetup(rng(Date.now() & 0xffff), c.mySeat);
+      }
       layFor = c.mySeat;
       pick = -1;
     }
@@ -490,7 +497,12 @@ export function renderJq(el: HTMLElement, c: Ctx) {
     ok.onclick = () => {
       if (!layout) return;
       const ans = layout.map((p) => ({ c: p.c, t: p.t }));
-      const l = layout;
+      // 提交前自己先验：以前这里直接交，引擎发现不合规会静默换成随机阵，玩家摆的阵白费
+      const bad = setupProblem(ans, c.mySeat);
+      if (bad) {
+        c.toast(bad);
+        return;
+      }
       layout = null;
       c.answer(ans);
     };
