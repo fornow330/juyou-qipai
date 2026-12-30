@@ -3713,3 +3713,50 @@ input.txt::placeholder {
     zoom: 0.63;
   }
 }
+
+/* ---------- 大小王牌面：以前左上角一个「大/小」、右上角一个淡「王」，
+   两张牌远看一模一样，认牌得凑近看字；改成同色双字「大王 / 小王」---- */
+.ddz .hand .card.joker.bj .r,
+.ddz .hand .card.joker.bj .jk {
+  color: #cf3b3b;
+}
+.ddz .hand .card.joker.sj .r,
+.ddz .hand .card.joker.sj .jk {
+  color: #1f2b33;
+}
+.ddz .hand .card.joker .jk {
+  opacity: 1;
+  left: 14px;
+  right: auto;
+  top: 2px;
+  font-size: 11px;
+  letter-spacing: -0.5px;
+}
+/* 「大/小」和「王」字号、基线统一，两字才排得像一个词 */
+.ddz .hand .card.joker .r {
+  font-size: 11px;
+  top: 2px;
+  letter-spacing: -0.5px;
+}
+
+/* ---------- 手机竖屏：象棋盘只占屏幕中段，下方空着大半屏 ---------- */
+@media (max-width: 560px) {
+  .xq .notes {
+    width: 100%;
+    margin: 6px 0 2px;
+  }
+  .xq .notes .nhead {
+    display: block;
+    text-align: center;
+  }
+  .xq .notes .nlist {
+    max-height: 170px;
+  }
+}
+
+/* 麻将竖屏：牌池被 3×3 网格撑到半屏，四家「还没打牌」缩在四角、中间一片空 */
+@media (max-width: 560px) and (orientation: portrait) {
+  .mj .mj-pool {
+    max-height: 46vh;
+  }
+}

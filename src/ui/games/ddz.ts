@@ -89,7 +89,7 @@ function cardHtml(c: number, v: any, extra = '') {
   // 只有自己手里的牌才带 data-cid：桌上的牌点了不该被算进「我选的牌」
   const cid = extra ? '' : ` data-cid="${c}"`;
   if (r >= 16) {
-    return `<div class="card joker ${on} ${extra}"${cid}><div class="r">${r === 17 ? '大' : '小'}</div><div class="big">🃏</div><div class="jk">王</div></div>`;
+    return `<div class="card joker ${r === 17 ? 'bj' : 'sj'} ${on} ${extra}"${cid}><div class="r">${r === 17 ? '大' : '小'}</div><div class="big">🃏</div><div class="jk">王</div></div>`;
   }
   const red = s === 1 || s === 3;
   return `<div class="card ${red ? 'red' : ''} ${on} ${extra}"${cid}>
