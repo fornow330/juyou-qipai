@@ -564,7 +564,7 @@ function fitBoard(el: HTMLElement) {
   const sib = el.nextElementSibling as HTMLElement | null;
   const tail = sib ? sib.offsetHeight + 8 : 0;
   const avail = vh - top - tail - used - g * gaps;
-  const bh = Math.min(avail, (box.clientWidth * 12) / 5);
+  const bh = Math.min(avail - 8, (box.clientWidth * 12) / 5);
   if (bh > 40) board.style.height = `${Math.floor(bh)}px`;
 }
 

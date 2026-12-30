@@ -4,6 +4,7 @@ import { sfxCapture, sfxClack, sfxLose, sfxStep, sfxWin } from '../sfx';
 import { clearOver, showOver, totLine } from './overbox';
 import { recordOnce, recText } from '../record';
 import { pseat } from './seat';
+import { availFor, makeFit } from './fit';
 import { PIECE_TXT, START, colorOf, idx, legalMoves, typeOf } from '../../games/xiangqi/engine';
 
 let xsel = -1;
@@ -12,7 +13,9 @@ let xsel = -1;
 // 棋谱默认收起：一展开就是几百像素，小屏和横屏会被顶出屏幕外，棋盘之外的内容全要滚
 /* 手机竖屏棋谱默认展开：象棋盘在竖屏只占屏幕中段，下面空着一大片，
    把中文记谱铺在那儿既填空又能复盘；横屏和桌面默认收起，别挤棋盘。 */
-let notesOpen = typeof window !== 'undefined' && window.innerWidth <= 560;
+/* 默认摊开只在「竖屏且够高」时：320×568 这类小屏摊着记谱，棋盘被挤到只剩一百来像素，
+   底栏直接顶出屏幕（点不到悔棋/聊天）。矮屏先收起，想看得点一下「棋谱 ▸」。 */
+let notesOpen = typeof window !== 'undefined' && window.innerWidth > 560 && window.innerHeight >= 700;
 let lastQid = -1;
 /** 上一帧渲染的是哪一局：重开一局 Session 会换新对象，借此清掉已选中的棋子 */
 let lastSession: any = null;
@@ -143,7 +146,7 @@ export function renderXq(el: HTMLElement, c: Ctx) {
     <div class="center fit">
       <div class="xq">${gridSvg()}${arrowSvg(v.last)}${cells.join('')}<div class="riverband">楚 河　　汉 界</div></div>
     </div>
-    <div class="mine">
+    <div class="mine" style="flex-shrink:0">
       ${
         v.phase !== 'over' && v.checkSeat >= 0
           ? v.checkSeat === c.mySeat
@@ -219,7 +222,27 @@ export function renderXq(el: HTMLElement, c: Ctx) {
   const again = el.querySelector('[data-again]') as HTMLElement | null;
   if (again)
     again.onclick = () => c.table.restart({ seed: (Date.now() % 100000) + 3, seats: 2, opts: {} });
+  fitBoard(el);
+  scheduleFit(el);
 }
+
+/* 小屏（320×568）上象棋原来会顶出屏幕 75px：棋盘宽度顶满屏宽、行高跟着内容走，
+   上面的对手条 + 下面的吃子区/记谱/按钮一叠，底栏就被挤到视口外面点不到了。
+   棋盘按 aspect-ratio 9:10，控制宽度就等于控制高度，所以这里只压宽度。 */
+function fitBoard(el: HTMLElement) {
+  const board = el.querySelector('.xq') as HTMLElement | null;
+  const box = board?.parentElement as HTMLElement | null;
+  if (!board || !box) return;
+  const avail = availFor(el, box);
+  const w = Math.min(box.clientWidth, avail * 0.9);
+  if (w > 120) {
+    // 宽高都给死：只给宽时，max-height:100% 会跟着被撑大的 .center 走，格子被拉长
+    const bw = Math.floor(w);
+    board.style.width = `${bw}px`;
+    board.style.height = `${Math.floor((bw * 10) / 9)}px`;
+  }
+}
+const scheduleFit = makeFit(fitBoard);
 
 const ORDER: Record<number, number> = { 5: 0, 4: 1, 6: 2, 3: 3, 2: 4, 1: 5, 7: 6 };
 
