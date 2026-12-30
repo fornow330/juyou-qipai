@@ -5,6 +5,7 @@ import { pseat } from './seat';
 import { sfxClack, sfxHu, sfxLose, sfxPass, sfxStep, sfxWin } from '../sfx';
 import { recordOnce, recText } from '../record';
 import { shrinkOver, totLine } from './overbox';
+import { makeFit } from './fit';
 
 let sel: number[] = [];
 let lastQid = -1;
@@ -41,6 +42,26 @@ function tileHtml(t: number, cls = '', idx = -1) {
   return `<div class="tile ${cls}" data-tile="${t}"${di} style="background:linear-gradient(180deg,#fffdf6,${COLORS[s]})">
     <span class="mg">${glyphOf(t)}</span><span class="mn">${tileName(t)}</span></div>`;
 }
+
+
+/** 牌河那块是 flex:1，但它前后都是固定块，内容一多就把整页撑高：
+ *  320×568 上一开局底栏就被顶出屏幕 37px，聊天/规则/静音点不到。
+ *  这里按视口算出「留给牌河多少」，给它一个高度上限，超出的部分由 .pl 的 overflow:hidden 收掉。 */
+function fitPool(el: HTMLElement) {
+  const pool = el.querySelector('.mj-pool') as HTMLElement | null;
+  if (!pool) return;
+  /* 不去逐块量「别人多高」，直接看这一页溢出多少：溢出的量就是牌河多占的，
+   *  让它减掉这么多就行。整块重建时每步都得设一次，量得越少越省（逐块量过一次 5.8ms/步）。 */
+  const de = document.documentElement;
+  const over = de.scrollHeight - de.clientHeight;
+  if (over <= 2) return;
+  const h = pool.offsetHeight - over - 6;
+  /* 上限记在 #gameroot 的自定义属性上，不写进牌河自己身上：
+   *  麻将每走一步整块重建，inline 的 max-height 每步都会丢，于是每步都得重量一次；
+   *  写在外层（外层不重建），下一帧就「没溢出」直接早退，稳定态零成本。 */
+  if (h > 120) el.style.setProperty('--mj-pool-max', `${Math.floor(h)}px`);
+}
+const schedulePoolFit = makeFit(fitPool);
 
 export function renderMj(el: HTMLElement, c: Ctx) {
   const v = c.view;
@@ -473,7 +494,8 @@ export function renderMj(el: HTMLElement, c: Ctx) {
       const tb = document.querySelector('.mj .hubar');
       if (tb) tb.remove();
     }, Math.max(0, huBar.until - Date.now()) + 30);
-  }
+  }  // 牌河按剩余空间定高：每步整块重建，inline 上限会丢，交给下一帧重新算
+  schedulePoolFit(el);
 }
 
 function overlay(c: Ctx, v: any) {
