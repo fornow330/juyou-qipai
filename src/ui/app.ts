@@ -1,5 +1,5 @@
 import { esc } from './esc';
-import { Table, allGames, defById, myName, newId, TURN_MS, type Seat } from '../net/table';
+import { Table, allGames, defById, myName, newId, TURN_MS, readHostSaved, clearHostSaved, type Seat } from '../net/table';
 import type { GameDef } from '../core/session';
 import { renderDdz } from './games/ddz';
 import { renderXq } from './games/xq';
@@ -88,7 +88,9 @@ export class App {
     this.render();
     window.addEventListener('resize', this.onResize);
     window.addEventListener('orientationchange', this.onResize);
-    window.addEventListener('beforeunload', () => this.table?.leave());
+    // 刷新/关页面不算「解散房间」：房主那侧有存档能接回来，客人也还在重连，
+    // 这里要是喊一句「房主离开了房间」，客人就直接放弃了
+    window.addEventListener('beforeunload', () => this.table?.leave(true));
   }
 
   /** 挂上一张桌子：桌子自己知道玩什么时把 def 同步给界面 */
@@ -117,6 +119,10 @@ export class App {
   home() {
     const games = dedupeGames();
     const last = readLastRoom();
+    const hs = readHostSaved();
+    const host = hs
+      ? { code: hs.code, game: defById(hs.gameId)?.name || '', steps: hs.cfg ? hs.log.length : 0 }
+      : null;
     return `
       <p class="sub">斗地主 · 四人斗地主 · 军棋 · 象棋 · 血流成河换三张。朋友各用自己的手机，同一局锁步联机。</p>
       <div class="grid">
@@ -134,6 +140,15 @@ export class App {
           )
           .join('')}
       </div>
+      ${
+        host
+          ? `<div class="panel" style="margin-top:14px"><div class="row">
+              <span class="tag" style="color:var(--accent);font-size:12px">房主</span>
+              <span style="flex:1;min-width:0;font-size:14px">${host.code}${host.game ? ` · ${esc(host.game)}` : ''}${host.steps ? ` · ${host.steps} 步` : ' · 还没开局'}</span>
+              <button class="btn sm" data-act="resume">继续当房主</button>
+            </div></div>`
+          : ''
+      }
       ${
         last
           ? `<div class="panel" style="margin-top:14px"><div class="row">
@@ -410,8 +425,10 @@ export class App {
       // 「回到房间」最常见的失败不是房主散了，而是自己刚关掉的那个标签页在房主那边
       // 还挂着「断线中」（房主得等心跳超时才会判掉，这段延迟躲不过）。
       // 这种时候先等一等再试，别一上来就把有效记录清掉。
-      if (left > 0 && /房间已满/.test(msg)) {
-        this.toast('正在等你原来的座位空出来…');
+      // 「找不到这个房间」也可能是房主刚把房间接回来（PeerJS 那边同一个房间码
+      // 要等旧连接释放才认，中间有几秒真空），这种也值得再等几拍
+      if (left > 0 && /房间已满|找不到这个房间/.test(msg)) {
+        this.toast(/房间已满/.test(msg) ? '正在等你原来的座位空出来…' : '正在等房间接回来…');
         await new Promise((r) => setTimeout(r, 5000));
         return await this.doJoin(code, left - 1);
       }
@@ -437,10 +454,41 @@ export class App {
         await this.doJoin(code);
         break;
       }
+      case 'resume': {
+        const hs = readHostSaved();
+        if (!hs) return this.toast('上次的房间已经不在了');
+        const g = defById(hs.gameId);
+        if (!g) return this.toast('这个玩法的房间接不回来了');
+        this.def = g;
+        this.saveName();
+        this.busy = true;
+        this.render();
+        // 客人此刻都不在线，先按「断线中」摆着：他们回来按 id 认座，换了标签页就走顶替，
+        // 一直没人回来则由电脑代打到有人接手
+        const seats: Seat[] = hs.seats.map((s) => ({ ...s, away: !s.ai }));
+        const t = new Table(g, seats, null, 'host');
+        t.hostCode = hs.code;
+        this.attach(t);
+        this.code = hs.code;
+        try {
+          await t.resumeRoom(hs.code, hs.cfg, hs.log);
+          this.toast(hs.cfg ? `房间 ${hs.code} 接回来了` : `房间 ${hs.code} 已重开`);
+        } catch (e: any) {
+          this.off?.();
+          this.off = null;
+          this.table = null;
+          t.leave();
+          this.toast(e?.message || '房间接不回来，检查网络');
+        } finally {
+          this.busy = false;
+          this.render();
+        }
+        break;
+      }
       case 'rejoin': {
         const l = readLastRoom();
         if (!l) return this.toast('上次的房间已经不在了');
-        await this.doJoin(l.code, 3);
+        await this.doJoin(l.code, 6);
         break;
       }
       case 'solo': {
@@ -580,6 +628,8 @@ export class App {
 
   leaveTable() {
     this.stopClock();
+    // 房主主动退出才算真的散房：存档就是给「误刷新」留的后路，主动走人不该再挂着一条
+    if (this.table?.mode === 'host' && this.table.hostCode) clearHostSaved(this.table.hostCode);
     this.table?.leave();
     this.off?.();
     this.off = null;

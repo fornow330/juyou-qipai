@@ -28,6 +28,48 @@ export interface Seat {
 
 export type Mode = 'solo' | 'local' | 'host' | 'guest';
 
+/* 房主局的存档：房主误刷新、手机自动回收标签页时，房间码还留在别人手里，
+ * 但房主这一侧的桌子和局面全没了，客人只会对着「重连中」干等到放弃。
+ * 把房间码 + 座位表 + 整局回答日志落一行 localStorage，刷新回来能原地重建：
+ * 固定房间码正好是 PeerJS 的 id，客人那边每 2.5 秒重试一次，谁先到谁接上。 */
+const HOST_KEY = 'qipai.host.v1';
+const HOST_TTL = 12 * 3600 * 1000;
+
+export interface HostSaved {
+  code: string;
+  gameId: string;
+  cfg: GameCfg | null;
+  seats: Seat[];
+  log: any[];
+  at: number;
+}
+
+export function readHostSaved(): HostSaved | null {
+  try {
+    const j = JSON.parse(localStorage.getItem(HOST_KEY) || 'null');
+    if (!j || typeof j.code !== 'string' || !/^\d{4}$/.test(j.code)) return null;
+    if (Date.now() - (Number(j.at) || 0) > HOST_TTL) return null;
+    if (!Array.isArray(j.seats) || !j.seats.length) return null;
+    return {
+      code: j.code,
+      gameId: String(j.gameId || ''),
+      cfg: j.cfg && typeof j.cfg === 'object' ? j.cfg : null,
+      seats: j.seats.filter((s: any) => s && typeof s.id === 'string').map((s: any) => ({ id: s.id, name: String(s.name || ''), ai: !!s.ai, away: !!s.away })),
+      log: Array.isArray(j.log) ? j.log : [],
+      at: Number(j.at) || 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function clearHostSaved(code?: string) {
+  try {
+    const j = JSON.parse(localStorage.getItem(HOST_KEY) || 'null');
+    if (!code || (j && j.code === code)) localStorage.removeItem(HOST_KEY);
+  } catch {}
+}
+
 export interface ChatLine {
   seat: number;
   name: string;
@@ -109,6 +151,12 @@ export class Table {
   private lastPing = 0;
   /** 断线自动重连的尝试次数，连回一次就清零 */
   private rejoin = 0;
+  /** 重连可能同时排上好几个（每关一次连接就排一个 2.5 秒的定时器），
+   *  并发的 joinRoom 会互相顶掉连接：客人手上留着后建的那条，房主表里存的却是先到的
+   *  那条，之后房主广播全发给了一条已经死掉的连接，客人再也收不到东西。
+   *  用「代数」把过期的那些整批作废，只让最新一轮生效。 */
+  private seq = 0;
+  private reTimer: any = null;
   /** 主动离开：标记后不再自动重连 */
   private gone = false;
   /** 托管：轮到自己时照电脑的思路自己走，不用手点（客人也支持，自己算自己答，照样发给房主） */
@@ -195,7 +243,10 @@ export class Table {
     if (this.mode === 'guest' && a.seat !== this.mySeat) return;
     this.session!.answer(p);
     this.log = this.session!.log.slice();
-    if (this.mode === 'host') this.bcast({ k: 'ans', qid: a.qid, p });
+    if (this.mode === 'host') {
+      this.bcast({ k: 'ans', qid: a.qid, p });
+      this.saveHost();
+    }
     if (this.mode === 'guest') this.send({ k: 'ans', qid: a.qid, p });
     this.schedule();
     this.emit();
@@ -307,6 +358,17 @@ export class Table {
 
   /* ---------------- 房间 ---------------- */
 
+  /** 房主这一侧的存档：只存复原必需的四样（房间码 / 玩法 / 开局参数 / 回答日志） */
+  private saveHost() {
+    if (this.mode !== 'host' || !this.def || !this.hostCode) return;
+    try {
+      localStorage.setItem(
+        HOST_KEY,
+        JSON.stringify({ code: this.hostCode, gameId: this.def.id, cfg: this.cfg, seats: this.seats, log: this.cfg ? this.log : [], at: Date.now() }),
+      );
+    } catch {}
+  }
+
   async hostRoom(code: string) {
     await new Promise<void>((res, rej) => {
       const peer = new Peer(PREFIX + code, { debug: 0 });
@@ -331,6 +393,24 @@ export class Table {
     this.seats[0] = { id: this.id, name: this.seats[0]?.name || '房主', ai: false, away: false };
     this.startPing();
     this.startWatch();
+    this.saveHost();
+    this.emit();
+  }
+
+  /** 刷新/误关之后把房间原样接回来：同一个房间码 = 同一个 PeerJS id，客人重连就能找到 */
+  async resumeRoom(code: string, cfg: GameCfg | null, log: any[]) {
+    await this.hostRoom(code);
+    if (cfg && this.def) {
+      this.cfg = cfg;
+      this.session = Session.replay(this.def, cfg, log.slice());
+      this.log = this.session.log.slice();
+      this.saveHost();
+    } else {
+      this.cfg = null;
+      this.session = null;
+      this.log = [];
+    }
+    this.schedule();
     this.emit();
   }
 
@@ -491,8 +571,11 @@ export class Table {
   }
 
   async joinRoom(code: string, name: string) {
-    // 重连时先把上一轮的连接清掉，不然会越连越多
+    // 重连时先把上一轮的连接和待跑的重连定时器清掉，不然会越连越多
     clearInterval(this.pingTimer);
+    clearTimeout(this.reTimer);
+    this.reTimer = null;
+    const my = ++this.seq;
     this.gone = false;
     try {
       this.peer?.destroy();
@@ -502,6 +585,7 @@ export class Table {
     await new Promise<void>((res, rej) => {
       let settled = false;
       const ok = () => {
+        if (my !== this.seq) return;
         if (!settled) {
           settled = true;
           // 收到了 welcome 就把「12 秒找不到房间」的定时器撤掉：
@@ -514,6 +598,7 @@ export class Table {
       const peer = new Peer({ debug: 0 });
       this.peer = peer; // 先记下来，失败时也能销毁，不留悬空连接
       const fail = (msg: string) => {
+        if (my !== this.seq) return;
         if (settled) return;
         settled = true;
         clearTimeout(to);
@@ -522,21 +607,48 @@ export class Table {
         } catch {}
         if (this.peer === peer) this.peer = null;
         rej(new Error(msg));
+        /* 连不上不等于房间没了：房主可能正好在刷新页面 / 手机把标签页回收了，
+           他那边把房间接回来要几秒到几十秒（同一个房间码得等旧连接释放）。
+           已经在房间里的人不能就此躺平不动，按节奏继续试，试满 5 拍再认输；
+           自己主动退出（gone）或者已经有更新一轮在跑了，就不再排。 */
+        if (!this.gone && my === this.seq && this.rejoin < 5) {
+          this.rejoin++;
+          if (this.rejoin >= 5) {
+            this.error = '和房主断开了，重连通不上';
+            this.emit();
+            return;
+          }
+          clearTimeout(this.reTimer);
+          this.reTimer = setTimeout(() => {
+            if (!this.gone && my === this.seq) this.joinRoom(code, name).catch(() => {});
+          }, 2500);
+        }
       };
       let to: any = null;
       // 房间满/被关时房主会发 bye，用它把 joinRoom 立刻失败掉
       (this as any)._joinFail = (msg: string) => fail(msg);
       peer.on('open', () => {
+        if (my !== this.seq) return;
         const c = peer.connect(PREFIX + code, { reliable: true });
         to = setTimeout(() => fail('找不到这个房间，检查房间码和网络'), 12000);
         c.on('open', () => {
+          if (my !== this.seq) {
+            try {
+              c.close();
+            } catch {}
+            return;
+          }
           this.conn = c;
           this.rejoin = 0;
           c.send(JSON.stringify({ k: 'hi', id: this.id, name } as Msg));
           this.startPing();
         });
-        c.on('data', (raw: any) => this.onMsg(raw));
+        c.on('data', (raw: any) => {
+          if (my !== this.seq) return;
+          this.onMsg(raw);
+        });
         c.on('close', () => {
+          if (my !== this.seq) return;
           this.connected = false;
           this.emit();
           // 主动退出、或者连试几次都不行就别再骚扰了
@@ -547,8 +659,9 @@ export class Table {
             return;
           }
           // 断线自动重连（切后台、进隧道都会断）
-          setTimeout(() => {
-            if (!this.gone) this.joinRoom(code, name).catch(() => {});
+          clearTimeout(this.reTimer);
+          this.reTimer = setTimeout(() => {
+            if (!this.gone && my === this.seq) this.joinRoom(code, name).catch(() => {});
           }, 2500);
         });
       });
@@ -646,6 +759,7 @@ export class Table {
     this.ovDismissed.clear();
     this.log = this.session.log.slice();
     this.bcast({ k: 'go', gameId: this.def.id, cfg, seats: this.seats });
+    this.saveHost();
     this.schedule();
     this.emit();
   }
@@ -653,6 +767,7 @@ export class Table {
   setSeats(seats: Seat[]) {
     this.seats = seats;
     this.bcast({ k: 'seats', seats });
+    this.saveHost();
     this.emit();
   }
 
@@ -697,16 +812,18 @@ export class Table {
     }, 4000);
   }
 
-  leave() {
+  /** silent：页面被刷新/关掉（不是主动散房）。这时候不能喊「房主离开了房间」，
+   *  否则客人那边会把房间判成死局、停止重连，房主几秒后把房间接回来也没人连了。 */
+  leave(silent = false) {
     this.gone = true;
     clearTimeout(this.timer);
     clearInterval(this.pingTimer);
     clearInterval(this.watchTimer);
-    if (this.mode === 'guest') {
+    if (this.mode === 'guest' && !silent) {
       try {
         this.send({ k: 'bye' });
       } catch {}
-    } else if (this.mode === 'host') {
+    } else if (this.mode === 'host' && !silent) {
       // 房主解散：先告诉客人房间没了，别让他们傻等重连
       try {
         this.bcast({ k: 'bye', why: 'host' });
