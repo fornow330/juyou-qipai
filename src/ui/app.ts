@@ -35,6 +35,8 @@ export class App {
   private toastTimer: any = null;
   private clockTimer: any = null;
   private resizeTimer: any = null;
+  /** 上一次整页画的游戏 id：同款游戏才走局部重绘 */
+  private lastGame = '';
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -195,7 +197,7 @@ export class App {
         <button class="btn sm ghost" data-act="leave">退出</button>
       </div>
       ${t.error ? `<div class="errbar">${esc(t.error)}<button class="btn sm" data-act="home">回首页</button></div>` : ''}
-      <div id="gameroot" style="flex:1;display:flex;flex-direction:column;min-height:0"></div>
+      <div id="gameroot" style="flex:1;display:flex;flex-direction:column;min-height:0;overflow:hidden"></div>
       ${this.chatBtn()}`;
   }
 
@@ -217,6 +219,21 @@ export class App {
     if (t && t.session) this.screen = 'game';
     else if (t) this.screen = 'room';
     else this.screen = 'home';
+
+    /* 游戏屏局部重绘：以前每走一步都靠 this.root.innerHTML 整页重建，棋盘连同
+       页头、主容器一起拆了重搭，军棋一步 8ms 里有大半花在这上面，也让玩法内部
+       的「按格 diff」永远等不到第二次机会（容器每步都是新的）。
+       只要还是同一款游戏、骨架还在，就只重画 #gameroot。 */
+    if (this.screen === 'game' && t) {
+      const ge = this.root.querySelector('#gameroot') as HTMLElement | null;
+      if (ge && this.lastGame && this.lastGame === (t.def?.id || this.def?.id || '')) {
+        this.paintGame(t, ge);
+        this.syncChrome(t);
+        this.syncToast();
+        this.startClock();
+        return;
+      }
+    }
 
     let body = '';
     if (this.screen === 'home') body = this.home();
@@ -253,25 +270,61 @@ export class App {
 
     if (this.screen === 'game' && t) {
       const el = this.root.querySelector('#gameroot') as HTMLElement | null;
-      if (el) {
-        const def = this.def!;
-        const mySeat = t.mode === 'guest' ? t.mySeat : t.mode === 'local' ? t.actingSeat() : t.mySeat;
-        const ctx: Ctx = {
-          table: t,
-          view: def.view(t.session!.state, mySeat),
-          ask: t.session!.ask,
-          mySeat,
-          def,
-          answer: (p: any) => t.answer(p),
-          toast: (m: string) => this.toast(m),
-        };
-        const render = def.id.startsWith('ddz') ? renderDdz : def.id === 'xiangqi' ? renderXq : def.id === 'junqi' ? renderJq : renderMj;
-        el.innerHTML = '';
-        render(el, ctx);
-      }
+      if (el) this.paintGame(t, el);
     }
+    this.lastGame = this.screen === 'game' ? this.def?.id || '' : '';
     this.bind();
     this.startClock();
+  }
+
+  /** 把当前局面画进 #gameroot。不碰页头和主容器，所以每步重绘可以复用它 */
+  private paintGame(t: Table, el: HTMLElement) {
+    const def = this.def!;
+    const mySeat = t.mode === 'guest' ? t.mySeat : t.mode === 'local' ? t.actingSeat() : t.mySeat;
+    const ctx: Ctx = {
+      table: t,
+      view: def.view(t.session!.state, mySeat),
+      ask: t.session!.ask,
+      mySeat,
+      def,
+      answer: (p: any) => t.answer(p),
+      toast: (m: string) => this.toast(m),
+    };
+    const render = def.id.startsWith('ddz') ? renderDdz : def.id === 'xiangqi' ? renderXq : def.id === 'junqi' ? renderJq : renderMj;
+    render(el, ctx);
+  }
+
+  /** #gameroot 之外那几块（底栏按钮、错误条）也得跟着更新：
+   *  聊天未读计数写在按钮文案里，只重画棋盘的话它会一直停在进桌时的数字。 */
+  private syncChrome(t: Table) {
+    const act = this.root.querySelector('main > .actions');
+    if (act) act.outerHTML = this.chatBtn();
+    const eb = this.root.querySelector('.errbar');
+    if (t.error) {
+      const h = `<div class="errbar">${esc(t.error)}<button class="btn sm" data-act="home">回首页</button></div>`;
+      if (!eb) this.root.querySelector('#gameroot')?.insertAdjacentHTML('beforebegin', h);
+      else if (eb.textContent !== `${t.error}回首页`) eb.outerHTML = h;
+    } else {
+      eb?.remove();
+    }
+    this.bind();
+  }
+
+  /** 局部重绘时 toast 不在整页模板里了，单独补一个节点 */
+  private syncToast() {
+    const cur = this.root.querySelector('.toast') as HTMLElement | null;
+    if (!this.toastMsg) {
+      cur?.remove();
+      return;
+    }
+    if (cur) {
+      if (cur.textContent !== this.toastMsg) cur.textContent = this.toastMsg;
+      return;
+    }
+    const d = document.createElement('div');
+    d.className = 'toast';
+    d.textContent = this.toastMsg;
+    this.root.appendChild(d);
   }
 
   bind() {

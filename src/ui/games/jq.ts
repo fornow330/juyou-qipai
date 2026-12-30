@@ -30,6 +30,8 @@ import { recordOnce, recText } from '../record';
 import { pseat } from './seat';
 
 let layout: { c: number; t: number }[] | null = null;
+/** 盘面点击只绑一次（委托），每次渲染把最新的闭包换到这里 */
+let tapFn: (i: number) => void = () => {};
 
 /** 常用阵型存本机：记「第几列 + 从自己底线数第几排 + 子种」，
  *  这样换座位（执红/执蓝）照样能用，不会上下颠倒。 */
@@ -238,7 +240,7 @@ export function renderJq(el: HTMLElement, c: Ctx) {
       .map((m: any) => m.to),
   );
 
-  const cells: string[] = [];
+  const cells: { cls: string; inner: string }[] = [];
   for (let y = 0; y < 12; y++) {
     for (let x = 0; x < 5; x++) {
       const i = cell(x, y);
@@ -265,7 +267,7 @@ export function renderJq(el: HTMLElement, c: Ctx) {
       } else if (targets.includes(i)) {
         cls.push(diagSet.has(i) ? 'move diag' : 'move');
       }
-      cells.push(`<div class="${cls.join(' ')}" data-cell="${i}">${inner}</div>`);
+      cells.push({ cls: cls.join(' '), inner });
     }
   }
 
@@ -288,31 +290,84 @@ export function renderJq(el: HTMLElement, c: Ctx) {
       });
     }
   }
-  el.innerHTML = `<div class="tablewrap">
-    <div class="opps">
-      ${pseat({
-        seat: 1 - c.mySeat,
-        name: c.table.seats[1 - c.mySeat]?.name || '电脑',
-        tag: '敌',
-        meta: v.phase === 'setup' ? '布阵中' : `剩 ${v.alive ? v.alive[1 - c.mySeat] : 25} 子`,
-        turn: v.turn === 1 - c.mySeat,
-        away: !!c.table.seats[1 - c.mySeat]?.away,
-      })}
-    </div>
-    <div class="center fit"><div class="jq">${boardSvg()}${cells.join('')}</div></div>
-    <div class="mine">
-      <div class="tip">${tipText(c, v, ask, setup)}</div>
-      ${deadHtml(c, v)}
-      ${
-        setup
-          ? `<div class="actions"><button class="btn ghost sm" data-save>存为常用阵</button><button class="btn ghost" data-shuffle>换一种</button><button class="btn" data-ok>确认布阵</button></div>`
-          : ''
-      }
-      ${v.log && v.log.length ? `<div class="logline">${esc(v.log[v.log.length - 1])}</div>` : ''}
-    </div>
-  </div>`;
+  const oppsHtml = pseat({
+    seat: 1 - c.mySeat,
+    name: c.table.seats[1 - c.mySeat]?.name || '电脑',
+    tag: '敌',
+    meta: v.phase === 'setup' ? '布阵中' : `剩 ${v.alive ? v.alive[1 - c.mySeat] : 25} 子`,
+    turn: v.turn === 1 - c.mySeat,
+    away: !!c.table.seats[1 - c.mySeat]?.away,
+  });
 
-  fitBoard(el);
+  /* 增量渲染：以前每走一步都整块 innerHTML 重来，60 个格子连同棋盘线全部重建，
+     手机上量到 8.8ms/步，是五款玩法里唯一的热点。现在骨架只搭一次，
+     之后按格 diff：类名和内容都没变的那一格完全不碰 DOM；
+     盘面点击也从「60 格各绑一个 onclick」改成整盘委托一次。 */
+  let jqEl = el.querySelector('.jq') as HTMLElement | null;
+  const sig = `${setup ? 's' : 'p'}|${v.phase}`;
+  const fresh = !jqEl || jqEl.dataset.sig !== sig;
+  if (fresh) {
+    el.innerHTML = `<div class="tablewrap">
+      <div class="opps"></div>
+      <div class="center fit"><div class="jq">${boardSvg()}</div></div>
+      <div class="mine"><div class="tip"></div><div class="deadbox"></div><div class="actbox"></div></div>
+    </div>`;
+    jqEl = el.querySelector('.jq') as HTMLElement;
+    jqEl.dataset.sig = sig;
+    jqEl.insertAdjacentHTML(
+      'beforeend',
+      cells.map((p, k) => `<div class="${p.cls}" data-cell="${k}">${p.inner}</div>`).join(''),
+    );
+    /* 首建就把每格的「类名+内容」签名记下来。不记的话第一次增量会把 60 格
+       全部当变化重写一遍，棋子那个 <div class="p"> 会被整批换掉，
+       正按住的元素句柄立刻失效（布阵时点完一个子再点第二个就点不到了）。 */
+    for (let k = 0; k < 60; k++) {
+      const n = jqEl.children[k + 1] as HTMLElement | undefined;
+      if (n) n.dataset.h = `${cells[k].cls}|${cells[k].inner}`;
+    }
+    jqEl.onclick = (ev) => {
+      const t = (ev.target as HTMLElement).closest('.c') as HTMLElement | null;
+      if (t && t.dataset.cell != null) tapFn(Number(t.dataset.cell));
+    };
+  } else {
+    for (let k = 0; k < 60; k++) {
+      const n = jqEl!.children[k + 1] as HTMLElement | undefined;
+      if (!n) continue;
+      const p = cells[k];
+      if (n.className !== p.cls) n.className = p.cls;
+      // 交战浮字是渲染后挂上去的，diff 时要撤掉，否则动画停在那格上不走了
+      const tail = n.lastElementChild;
+      if (tail && tail.classList.contains('bpop')) tail.remove();
+      const hk = `${p.cls}|${p.inner}`;
+      if (n.dataset.h !== hk) {
+        n.innerHTML = p.inner;
+        n.dataset.h = hk;
+      }
+    }
+  }
+  (el.querySelector('.opps') as HTMLElement).innerHTML = oppsHtml;
+  (el.querySelector('.mine .tip') as HTMLElement).innerHTML = tipText(c, v, ask, setup);
+  (el.querySelector('.deadbox') as HTMLElement).innerHTML = deadHtml(c, v);
+  (el.querySelector('.actbox') as HTMLElement).innerHTML = setup
+    ? `<div class="actions"><button class="btn ghost sm" data-save>存为常用阵</button><button class="btn ghost" data-shuffle>换一种</button><button class="btn" data-ok>确认布阵</button></div>`
+    : '';
+  {
+    // 最后一行走棋日志：有就更新，没有就把节点摘掉，别留个空气泡
+    const mine = el.querySelector('.mine') as HTMLElement;
+    let line = mine.querySelector('.logline') as HTMLElement | null;
+    if (v.log && v.log.length) {
+      if (!line) {
+        line = document.createElement('div');
+        line.className = 'logline';
+        mine.appendChild(line);
+      }
+      line.textContent = v.log[v.log.length - 1];
+    } else if (line) line.remove();
+  }
+
+  // 首帧要立刻定高（不然棋盘会先按 100% 闪一下），之后交给下一帧
+  if (fresh) fitBoard(el);
+  else scheduleFit(el);
 
   const dl = el.querySelector('[data-dead]') as HTMLElement | null;
   if (dl)
@@ -366,9 +421,8 @@ export function renderJq(el: HTMLElement, c: Ctx) {
     showOver('junqi', t, sub, c, (rows || '') + totLine(c), recText(rec), v.winner === c.mySeat);
     // 底部那颗按钮先于结算层画出来，挂完就把重复的撤掉
   } else clearOver('junqi');
-  el.querySelectorAll('[data-cell]').forEach((n) => {
-    const i = Number((n as HTMLElement).dataset.cell);
-    (n as HTMLElement).onclick = () => {
+  {
+    const cellTap = (i: number) => {
       if (setup) {
         if (!myCells.has(i) || !layMap.has(i)) return;
         if (pick < 0) pick = i;
@@ -415,7 +469,9 @@ export function renderJq(el: HTMLElement, c: Ctx) {
       sel = -1;
       renderJq(el, c);
     };
-  });
+    // 委托只绑过一次，这里把「当前这一版」的闭包交给它
+    tapFn = cellTap;
+  }
   const sh = el.querySelector('[data-shuffle]') as HTMLElement | null;
   if (sh)
     sh.onclick = () => {
@@ -484,12 +540,47 @@ function tipText(c: Ctx, v: any, ask: any, setup: boolean) {
  *  现在 App 的 resize 重绘会再调一次。 */
 function fitBoard(el: HTMLElement) {
   const board = el.querySelector('.jq') as HTMLElement | null;
-  const box = board?.parentElement;
-  if (!board || !box) return;
-  const h = box.clientHeight;
-  const w = box.clientWidth;
-  const bh = Math.min(h, (w * 12) / 5);
-  board.style.height = `${Math.floor(bh)}px`;
+  const box = board?.parentElement as HTMLElement | null;
+  const wrap = el.querySelector('.tablewrap') as HTMLElement | null;
+  if (!board || !box || !wrap) return;
+  /* 不能拿 .center 自己的 clientHeight 来算：棋盘的 height 是 px 定死的，
+     会把 .center 撑到上一步的大小，底部提示/阵亡条一长就顶出屏幕，
+     而且自己撑自己，量不出「现在还剩下多少能用」。改成从 .tablewrap 里
+     减掉其它几块（对手条、提示区）和中间的空隙，才是真正的可用高度。 */
+  let used = 0;
+  let gaps = 0;
+  for (const ch of Array.from(wrap.children)) {
+    if (ch === box) continue;
+    used += (ch as HTMLElement).offsetHeight;
+    gaps++;
+  }
+  const g = parseFloat(getComputedStyle(wrap).rowGap || '0') || 0;
+  /* 高度的基准必须来自视口，不能来自 .tablewrap / #gameroot 的 clientHeight：
+     棋盘的 height 是定死的 px，会把这些容器一起撑大，自己撑着自己量，越量越大
+     （实测走几步后 #gameroot 740 → 805，底部提示和按钮被顶出屏幕外）。
+     视口不会因为内容变高，扣掉上方已占的高度和底部那颗按钮，剩下的才是真可用。 */
+  const vh = document.documentElement.clientHeight;
+  const top = wrap.getBoundingClientRect().top;
+  const sib = el.nextElementSibling as HTMLElement | null;
+  const tail = sib ? sib.offsetHeight + 8 : 0;
+  const avail = vh - top - tail - used - g * gaps;
+  const bh = Math.min(avail, (box.clientWidth * 12) / 5);
+  if (bh > 40) board.style.height = `${Math.floor(bh)}px`;
+}
+
+/* 棋盘高度必须跟着容器走：底部那行提示、阵亡条一长，留给棋盘的高度就少一截。
+   以前是每步渲染里同步读一次 clientHeight，等于每步强制一次同步重排，手机上
+   光这一步就 6ms 上下，比重建棋盘还贵。改成丢到下一帧算：一帧之内多次渲染只
+   量一次，读写也不再和 DOM 改动交替（layout thrashing）。 */
+let fitRaf = 0;
+let fitEl: HTMLElement | null = null;
+function scheduleFit(el: HTMLElement) {
+  fitEl = el;
+  if (fitRaf) return;
+  fitRaf = requestAnimationFrame(() => {
+    fitRaf = 0;
+    if (fitEl) fitBoard(fitEl);
+  });
 }
 
 /** 阵亡列表：打到最后能回看双方各死了哪些子（敌方未亮明的显示成「?」） */

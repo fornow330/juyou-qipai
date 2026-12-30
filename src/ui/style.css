@@ -518,6 +518,12 @@ input.txt::placeholder {
 }
 
 /* 军棋 */
+/* 增量渲染用的两个空壳：只当容器，靠 display:contents 不参与布局，
+   这样军棋底部那一条（提示 / 阵亡 / 按钮 / 日志）的排版和以前完全一样 */
+.deadbox,
+.actbox {
+  display: contents;
+}
 .jq {
   position: relative;
   display: grid;
