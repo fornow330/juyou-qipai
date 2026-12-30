@@ -381,7 +381,7 @@ export class App {
   }
 
   /** 加入房间（手输和「回到房间」共用一条路，别写两份） */
-  private async doJoin(code: string) {
+  private async doJoin(code: string, left = 0): Promise<void> {
     if (!/^\d{4}$/.test(code)) return this.toast('请输入 4 位房间码');
     this.saveName();
     this.busy = true;
@@ -406,9 +406,18 @@ export class App {
       // 桌子本体也要收掉：只清 this.table 的话，它自己那套「断开 2.5 秒后重连」
       // 还会在后台一直跑，人已经回首页了，它偷偷连上再 emit 也没人接
       t.leave();
-      // 连不上多半是房主已经散了，这条「回到房间」就不该再挂着
+      const msg = e?.message || '连接失败';
+      // 「回到房间」最常见的失败不是房主散了，而是自己刚关掉的那个标签页在房主那边
+      // 还挂着「断线中」（房主得等心跳超时才会判掉，这段延迟躲不过）。
+      // 这种时候先等一等再试，别一上来就把有效记录清掉。
+      if (left > 0 && /房间已满/.test(msg)) {
+        this.toast('正在等你原来的座位空出来…');
+        await new Promise((r) => setTimeout(r, 5000));
+        return await this.doJoin(code, left - 1);
+      }
+      // 真的连不上：房主已经散了，这条「回到房间」就不该再挂着
       clearLastRoom(code);
-      this.toast(e?.message || '连接失败');
+      this.toast(msg);
     } finally {
       this.busy = false;
       this.render();
@@ -431,7 +440,7 @@ export class App {
       case 'rejoin': {
         const l = readLastRoom();
         if (!l) return this.toast('上次的房间已经不在了');
-        await this.doJoin(l.code);
+        await this.doJoin(l.code, 3);
         break;
       }
       case 'solo': {

@@ -17,7 +17,7 @@ const AI_FAST_BOARD = 240;
 /** 心跳 4 秒一次，断了 14 秒（连着三拍没回话）就当掉线，交给电脑。
  *  以前只等 PeerJS 的 close：手机直接关页面、断网时这条 close 往往很久才来甚至不来，
  *  房主就只能每步死等 40 秒兜底，一局被拖成十几分钟。 */
-const GONE_MS = 14000;
+const GONE_MS = 10000;
 
 export interface Seat {
   id: string;
@@ -347,6 +347,10 @@ export class Table {
         if (seat < 0 || this.seats[seat].away) continue;
         if (Date.now() - seen > GONE_MS) {
           this.seats[seat].away = true;
+          // 这条连接已经明确关了就别再留在广播名单里：往死人身上发消息没意义，
+          // 名单也会随着反复掉线越攒越长
+          const dead = this.conns.get(id);
+          if (dead && !(dead as any).open) this.conns.delete(id);
           this.chat.push({ seat, name: this.seats[seat].name, text: '掉线了，先由电脑接手', at: Date.now() });
           ch = true;
         }
@@ -405,6 +409,13 @@ export class Table {
             this.seats.push({ id: pid, name: '', ai: true, away: false });
             seat = this.seats.length - 1;
           }
+          /* 座位满了、但有人正「断线中」：让他顶上去。
+             手机把标签页整个回收掉再打开时，客人手上已经没有上一轮那个 id
+             （它存在 sessionStorage 里，随标签页一起没了），按 id 认不出自己，
+             只能按「这个座位的主人此刻确实没有连接」认。away 标记就是
+             「连接断了」时打的，且那一刻已经从 conns 里摘掉，所以这里不会
+             抢到一个还活着的连接。原主人再回来会被拒（先到先得）。 */
+          if (seat < 0) seat = this.seats.findIndex((s) => !s.ai && s.away);
           if (seat < 0) {
             c.send(JSON.stringify({ k: 'bye' }));
             c.close();
