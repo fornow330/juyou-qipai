@@ -14,6 +14,31 @@ const ICONS: Record<string, string> = { ddz3: '🃏', ddz4: '🃏', xiangqi: '�
    以前只能重新问房主房间码。记下来之后首页直接给一颗「回到房间」，
    点进去走的就是正常的加入流程（客人靠整局日志重放，局面不会丢）。 */
 const LAST_ROOM_KEY = 'qipai.lastRoom.v1';
+/** 此刻正待在房间里：刷新页面（误触、地址栏回退、系统回收后还原）时靠它自动回房。
+ *  存 sessionStorage：刷新保留，主动离开要清，新开标签页不该自动跳进别人的房间 */
+const IN_ROOM_KEY = 'qipai.inRoom.v1';
+
+function readInRoom(): { code: string; game: string } | null {
+  try {
+    const j = JSON.parse(sessionStorage.getItem(IN_ROOM_KEY) || 'null');
+    if (!j || typeof j.code !== 'string' || !/^\d{4}$/.test(j.code)) return null;
+    return { code: j.code, game: String(j.game || '') };
+  } catch {
+    return null;
+  }
+}
+
+function setInRoom(code: string, game: string) {
+  try {
+    sessionStorage.setItem(IN_ROOM_KEY, JSON.stringify({ code, game }));
+  } catch {}
+}
+
+function clearInRoom() {
+  try {
+    sessionStorage.removeItem(IN_ROOM_KEY);
+  } catch {}
+}
 const LAST_ROOM_TTL = 12 * 3600 * 1000;
 
 function readLastRoom(): { code: string; game: string; at: number } | null {
@@ -86,6 +111,17 @@ export class App {
   boot() {
     (window as any).__qipai = this;
     this.render();
+    // 刚刷新回来，人本来就在房间里：别让他自己再找一遍房间码，直接接回去。
+    // 房主那边有自己的「继续当房主」按钮（要按原局面重建），不能以客人身份去挤自己的房间
+    const back = readInRoom();
+    if (back && !readHostSaved()) {
+      setTimeout(() => {
+        if (this.screen !== 'home' || this.table) return;
+        this.doJoin(back.code, 2).then(() => {
+          if (this.table) this.toast('已回到房间');
+        });
+      }, 350);
+    }
     window.addEventListener('resize', this.onResize);
     window.addEventListener('orientationchange', this.onResize);
     // 刷新/关页面不算「解散房间」：房主那侧有存档能接回来，客人也还在重连，
@@ -413,6 +449,7 @@ export class App {
       this.code = code;
       if (t.def) this.def = t.def;
       saveLastRoom(code, t.def?.name || '');
+      setInRoom(code, t.def?.name || '');
       this.toast('已进房间，等房主开始');
     } catch (e: any) {
       this.off?.();
@@ -472,6 +509,7 @@ export class App {
         this.code = hs.code;
         try {
           await t.resumeRoom(hs.code, hs.cfg, hs.log);
+          setInRoom(hs.code, g.name);
           this.toast(hs.cfg ? `房间 ${hs.code} 接回来了` : `房间 ${hs.code} 已重开`);
         } catch (e: any) {
           this.off?.();
@@ -514,6 +552,7 @@ export class App {
         this.render();
         try {
           await t.hostRoom(code);
+          setInRoom(code, g.name);
           this.toast(`房间 ${code} 已开好`);
         } catch (e: any) {
           // 开房失败：把刚挂上的监听摘掉，不然每失败一次就多留一个监听和一张桌子
@@ -627,6 +666,7 @@ export class App {
   }
 
   leaveTable() {
+    clearInRoom();
     this.stopClock();
     // 房主主动退出才算真的散房：存档就是给「误刷新」留的后路，主动走人不该再挂着一条
     if (this.table?.mode === 'host' && this.table.hostCode) clearHostSaved(this.table.hostCode);

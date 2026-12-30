@@ -37,6 +37,7 @@ const HOST_TTL = 12 * 3600 * 1000;
 
 export interface HostSaved {
   code: string;
+  tab: string;
   gameId: string;
   cfg: GameCfg | null;
   seats: Seat[];
@@ -50,8 +51,10 @@ export function readHostSaved(): HostSaved | null {
     if (!j || typeof j.code !== 'string' || !/^\d{4}$/.test(j.code)) return null;
     if (Date.now() - (Number(j.at) || 0) > HOST_TTL) return null;
     if (!Array.isArray(j.seats) || !j.seats.length) return null;
+    if (String(j.tab || '') !== tabId()) return null;
     return {
       code: j.code,
+      tab: String(j.tab || ''),
       gameId: String(j.gameId || ''),
       cfg: j.cfg && typeof j.cfg === 'object' ? j.cfg : null,
       seats: j.seats.filter((s: any) => s && typeof s.id === 'string').map((s: any) => ({ id: s.id, name: String(s.name || ''), ai: !!s.ai, away: !!s.away })),
@@ -110,6 +113,23 @@ export function newId(): string {
     return v;
   } catch {
     return mk();
+  }
+}
+
+/** 这个标签页的身份：刷新不变，新开一个标签页就是新的。
+ *  同一台电脑开两个标签页（一个当房主、一个当客人）时，两者共享 localStorage，
+ *  房主存档要认标签页，不然客人那边首页也会冒出「继续当房主」，一点就把房主的房间码抢走了 */
+export function tabId(): string {
+  const k = 'qipai.tab';
+  try {
+    let v = sessionStorage.getItem(k);
+    if (!v) {
+      v = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+      sessionStorage.setItem(k, v);
+    }
+    return v;
+  } catch {
+    return 'noTab';
   }
 }
 
@@ -364,7 +384,7 @@ export class Table {
     try {
       localStorage.setItem(
         HOST_KEY,
-        JSON.stringify({ code: this.hostCode, gameId: this.def.id, cfg: this.cfg, seats: this.seats, log: this.cfg ? this.log : [], at: Date.now() }),
+        JSON.stringify({ code: this.hostCode, tab: tabId(), gameId: this.def.id, cfg: this.cfg, seats: this.seats, log: this.cfg ? this.log : [], at: Date.now() }),
       );
     } catch {}
   }
@@ -570,7 +590,7 @@ export class Table {
     });
   }
 
-  async joinRoom(code: string, name: string) {
+  async joinRoom(code: string, name: string, waitMs = 12000) {
     // 重连时先把上一轮的连接和待跑的重连定时器清掉，不然会越连越多
     clearInterval(this.pingTimer);
     clearTimeout(this.reTimer);
@@ -611,16 +631,16 @@ export class Table {
            他那边把房间接回来要几秒到几十秒（同一个房间码得等旧连接释放）。
            已经在房间里的人不能就此躺平不动，按节奏继续试，试满 5 拍再认输；
            自己主动退出（gone）或者已经有更新一轮在跑了，就不再排。 */
-        if (!this.gone && my === this.seq && this.rejoin < 5) {
+        if (!this.gone && my === this.seq && this.rejoin < 8) {
           this.rejoin++;
-          if (this.rejoin >= 5) {
+          if (this.rejoin >= 8) {
             this.error = '和房主断开了，重连通不上';
             this.emit();
             return;
           }
           clearTimeout(this.reTimer);
           this.reTimer = setTimeout(() => {
-            if (!this.gone && my === this.seq) this.joinRoom(code, name).catch(() => {});
+            if (!this.gone && my === this.seq) this.joinRoom(code, name, 5000).catch(() => {});
           }, 2500);
         }
       };
@@ -630,7 +650,7 @@ export class Table {
       peer.on('open', () => {
         if (my !== this.seq) return;
         const c = peer.connect(PREFIX + code, { reliable: true });
-        to = setTimeout(() => fail('找不到这个房间，检查房间码和网络'), 12000);
+        to = setTimeout(() => fail('找不到这个房间，检查房间码和网络'), waitMs);
         c.on('open', () => {
           if (my !== this.seq) {
             try {
@@ -653,7 +673,7 @@ export class Table {
           this.emit();
           // 主动退出、或者连试几次都不行就别再骚扰了
           if (this.gone) return;
-          if (this.rejoin++ >= 5) {
+          if (this.rejoin >= 8) {
             this.error = '和房主断开了，重连通不上';
             this.emit();
             return;
@@ -661,7 +681,7 @@ export class Table {
           // 断线自动重连（切后台、进隧道都会断）
           clearTimeout(this.reTimer);
           this.reTimer = setTimeout(() => {
-            if (!this.gone && my === this.seq) this.joinRoom(code, name).catch(() => {});
+            if (!this.gone && my === this.seq) this.joinRoom(code, name, 5000).catch(() => {});
           }, 2500);
         });
       });
