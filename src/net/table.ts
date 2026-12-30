@@ -493,6 +493,9 @@ export class Table {
       const ok = () => {
         if (!settled) {
           settled = true;
+          // 收到了 welcome 就把「12 秒找不到房间」的定时器撤掉：
+          // 留着它虽然 fail 里会判 settled 不会再报错，但白挂一个定时器
+          clearTimeout(to);
           res();
         }
       };

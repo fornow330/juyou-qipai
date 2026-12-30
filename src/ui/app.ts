@@ -10,6 +10,38 @@ import { recBadge } from './record';
 
 const ICONS: Record<string, string> = { ddz3: '🃏', ddz4: '🃏', xiangqi: '♟', junqi: '🎖', majiang: '🀄' };
 
+/* 「上次进过的房间」：手机锁屏、切后台回来页面被系统回收重载是很常见的，
+   以前只能重新问房主房间码。记下来之后首页直接给一颗「回到房间」，
+   点进去走的就是正常的加入流程（客人靠整局日志重放，局面不会丢）。 */
+const LAST_ROOM_KEY = 'qipai.lastRoom.v1';
+const LAST_ROOM_TTL = 12 * 3600 * 1000;
+
+function readLastRoom(): { code: string; game: string; at: number } | null {
+  try {
+    const j = JSON.parse(localStorage.getItem(LAST_ROOM_KEY) || 'null');
+    if (!j || typeof j.code !== 'string' || !/^\d{4}$/.test(j.code)) return null;
+    // 过了 12 小时就别再提：房间早散了，提示只会让人白等一场
+    if (Date.now() - (Number(j.at) || 0) > LAST_ROOM_TTL) return null;
+    return { code: j.code, game: String(j.game || ''), at: Number(j.at) || 0 };
+  } catch {
+    return null;
+  }
+}
+
+function saveLastRoom(code: string, game: string) {
+  try {
+    localStorage.setItem(LAST_ROOM_KEY, JSON.stringify({ code, game, at: Date.now() }));
+  } catch {}
+}
+
+/** 只有「坏掉的正是这条记录」才清，免得手输一个错误房号把有效记录也擦掉 */
+function clearLastRoom(code: string) {
+  try {
+    const j = JSON.parse(localStorage.getItem(LAST_ROOM_KEY) || 'null');
+    if (j && j.code === code) localStorage.removeItem(LAST_ROOM_KEY);
+  } catch {}
+}
+
 export interface Ctx {
   table: Table;
   view: any;
@@ -84,6 +116,7 @@ export class App {
 
   home() {
     const games = dedupeGames();
+    const last = readLastRoom();
     return `
       <p class="sub">斗地主 · 四人斗地主 · 军棋 · 象棋 · 血流成河换三张。朋友各用自己的手机，同一局锁步联机。</p>
       <div class="grid">
@@ -101,6 +134,15 @@ export class App {
           )
           .join('')}
       </div>
+      ${
+        last
+          ? `<div class="panel" style="margin-top:14px"><div class="row">
+              <span class="tag" style="color:var(--muted);font-size:12px">上次</span>
+              <span class="code" style="flex:1">${last.code}${last.game ? ` · ${esc(last.game)}` : ''}</span>
+              <button class="btn sm" data-act="rejoin">回到房间</button>
+            </div></div>`
+          : ''
+      }
       <div class="panel" style="margin-top:14px">
         <div class="row">
           <input class="txt" id="join-code" inputmode="numeric" maxlength="4" placeholder="输入 4 位房间码" />
@@ -338,6 +380,41 @@ export class App {
     });
   }
 
+  /** 加入房间（手输和「回到房间」共用一条路，别写两份） */
+  private async doJoin(code: string) {
+    if (!/^\d{4}$/.test(code)) return this.toast('请输入 4 位房间码');
+    this.saveName();
+    this.busy = true;
+    this.render();
+    const t = new Table(null, [], null, 'guest');
+    this.off?.();
+    this.off = t.on(() => {
+      if (t.def) this.def = t.def;
+      this.render();
+    });
+    this.table = t;
+    try {
+      await t.joinRoom(code, this.name || '玩家');
+      this.code = code;
+      if (t.def) this.def = t.def;
+      saveLastRoom(code, t.def?.name || '');
+      this.toast('已进房间，等房主开始');
+    } catch (e: any) {
+      this.off?.();
+      this.off = null;
+      this.table = null;
+      // 桌子本体也要收掉：只清 this.table 的话，它自己那套「断开 2.5 秒后重连」
+      // 还会在后台一直跑，人已经回首页了，它偷偷连上再 emit 也没人接
+      t.leave();
+      // 连不上多半是房主已经散了，这条「回到房间」就不该再挂着
+      clearLastRoom(code);
+      this.toast(e?.message || '连接失败');
+    } finally {
+      this.busy = false;
+      this.render();
+    }
+  }
+
   async action(act: string, el: HTMLElement) {
     switch (act) {
       case 'pick': {
@@ -348,34 +425,13 @@ export class App {
       }
       case 'join': {
         const code = (this.root.querySelector('#join-code') as HTMLInputElement)?.value.trim() || '';
-        if (!/^\d{4}$/.test(code)) return this.toast('请输入 4 位房间码');
-        this.saveName();
-        this.busy = true;
-        this.render();
-        const t = new Table(null, [], null, 'guest');
-        this.off?.();
-        this.off = t.on(() => {
-          if (t.def) this.def = t.def;
-          this.render();
-        });
-        this.table = t;
-        try {
-          await t.joinRoom(code, this.name || '玩家');
-          this.code = code;
-          if (t.def) this.def = t.def;
-          this.toast('已进房间，等房主开始');
-        } catch (e: any) {
-          this.off?.();
-          this.off = null;
-          this.table = null;
-          // 桌子本体也要收掉：只清 this.table 的话，它自己那套「断开 2.5 秒后重连」
-          // 还会在后台一直跑，人已经回首页了，它偷偷连上再 emit 也没人接
-          t.leave();
-          this.toast(e?.message || '连接失败');
-        } finally {
-          this.busy = false;
-          this.render();
-        }
+        await this.doJoin(code);
+        break;
+      }
+      case 'rejoin': {
+        const l = readLastRoom();
+        if (!l) return this.toast('上次的房间已经不在了');
+        await this.doJoin(l.code);
         break;
       }
       case 'solo': {
