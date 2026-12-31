@@ -527,21 +527,47 @@ function overlay(c: Ctx, v: any) {
   // 杠分、收局的花猪/未听牌赔付都不在上面每条胡牌里，单独列出来，账才对得上。
   // 同一个人同一类收多笔（两家都没听牌）要合并，不然会出现两行一模一样的「收查大叫 +2」
   // 收和赔都要列：只列「收」，输家那 -20 分就成了无头账，玩家会以为结算算错了
+  // 一笔交易（收一头、赔几头）按 gid 认成一组，写成「谁 收杠 +6（我 2 · 电脑1 2 · 电脑3 2）」。
+  // 早先只按「谁+种类」汇总，三个杠的赔款会揉成一行「我 赔杠 -6」，
+  // 跟「电脑1 收杠 +6 / 电脑2 收杠 +2 / 电脑3 收杠 +2」摆在一起，玩家怎么加都对不上。
+  const deals = new Map<number, { seat: number; kind: string; d: number; payers: { seat: number; d: number }[] }>();
+  type Deal = { seat: number; kind: string; d: number; payers: { seat: number; d: number }[] };
   const agg = new Map<string, number>();
+  const kindOf = (w: string) => (/杠/.test(w) ? '杠' : /花猪/.test(w) ? '花猪' : /未听牌/.test(w) ? '查大叫' : '');
   for (const l of v.ledger || []) {
-    const kind = /杠/.test(l.why) ? '杠' : /花猪/.test(l.why) ? '花猪' : /未听牌/.test(l.why) ? '查大叫' : '';
+    const kind = kindOf(l.why);
     if (!kind) continue;
-    const k = `${l.seat}|${kind}|${l.d > 0 ? 1 : -1}`;
-    agg.set(k, (agg.get(k) || 0) + l.d);
+    if (typeof l.gid === 'number') {
+      const g: Deal = deals.get(l.gid) || { seat: l.seat, kind, d: 0, payers: [] };
+      if (l.d > 0) {
+        g.seat = l.seat;
+        g.d += l.d;
+      } else {
+        g.payers.push({ seat: l.seat, d: l.d });
+      }
+      deals.set(l.gid, g);
+    } else {
+      const k = `${l.seat}|${kind}|${l.d > 0 ? 1 : -1}`;
+      agg.set(k, (agg.get(k) || 0) + l.d);
+    }
   }
-  const extraLines = [...agg]
-    .map(([k, d]) => {
-      const [seat, kind, sign] = k.split('|');
-      const who = esc(c.table.seats[Number(seat)]?.name || `座位${seat}`);
-      const verb = sign === '1' ? `收${kind}` : `赔${kind}`;
-      return `<div class="chatline">${who} ${verb} ${d > 0 ? '+' : ''}${d}</div>`;
+  const who = (seat: number) => esc(c.table.seats[seat]?.name || `座位${seat}`);
+  const dealLines = [...deals.values()]
+    .filter((g) => g.d > 0)
+    .map((g) => {
+      const names = g.payers.map((p) => `${who(p.seat)} ${-p.d}`).join(' · ');
+      return `<div class="chatline">${who(g.seat)} 收${g.kind} +${g.d}${names ? `（${names}）` : ''}</div>`;
     })
     .join('');
+  const extraLines =
+    dealLines +
+    [...agg]
+      .map(([k, d]) => {
+        const [seat, kind, sign] = k.split('|');
+        const verb = sign === '1' ? `收${kind}` : `赔${kind}`;
+        return `<div class="chatline">${who(Number(seat))} ${verb} ${d > 0 ? '+' : ''}${d}</div>`;
+      })
+      .join('');
   document.querySelectorAll('[data-mjover]').forEach((n) => n.remove());
   const div = document.createElement('div');
   div.className = 'overlay';

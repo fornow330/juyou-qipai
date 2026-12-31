@@ -48,8 +48,12 @@ export interface MjState {
   scores: number[];
   log: string[];
   gangFlag: boolean; // 刚杠完摸的牌（杠上花）
-  /** 每一笔分的去向，结算面板用它把账说明白（也是自查用） */
-  ledger: { seat: number; d: number; why: string }[];
+  /** 每一笔分的去向，结算面板用它把账说明白（也是自查用）。
+   *  gid 把「一头收、几头赔」的同一笔交易绑在一起：结算面板要按笔列账，
+   *  只按「谁+种类」汇总会把三个杠的赔款揉成一行，玩家怎么加都对不上。 */
+  ledger: { seat: number; d: number; why: string; gid?: number }[];
+  /** 杠分/赔付事件的流水号，用来生成 ledger 上的 gid */
+  gid?: number;
   /** 收局原因：牌墙摸完 / 四家都胡了 / 流局，结算面板直接引用 */
   reason: string;
 }
@@ -537,8 +541,9 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
           // 直杠按四川规矩：点杠的那一家付 2 分，不是全桌平摊
           st.scores[cur] -= 2;
           st.scores[s] += 2;
-          st.ledger.push({ seat: s, d: 2, why: `${cur + 1}号点杠` });
-          st.ledger.push({ seat: cur, d: -2, why: `点杠给${s + 1}号` });
+          const gidd = (st.gid = (st.gid || 0) + 1);
+          st.ledger.push({ seat: s, d: 2, why: `${cur + 1}号点杠`, gid: gidd });
+          st.ledger.push({ seat: cur, d: -2, why: `点杠给${s + 1}号`, gid: gidd });
           yield say({ ev: 'gang', seat: s, tile, kind: 'gang' });
           cur = s;
           claimed = false;
@@ -572,12 +577,13 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
   }
 
   function payGang(seat: number, each: number, why: string) {
-    st.ledger.push({ seat, d: each * 3, why });
+    const gid = (st.gid = (st.gid || 0) + 1);
+    st.ledger.push({ seat, d: each * 3, why, gid });
     for (let s = 0; s < 4; s++) {
       if (s === seat) continue;
       st.scores[s] -= each;
       st.scores[seat] += each;
-      st.ledger.push({ seat: s, d: -each, why: `${why}（付给${seat + 1}号）` });
+      st.ledger.push({ seat: s, d: -each, why: `${why}（付给${seat + 1}号）`, gid });
     }
   }
 
@@ -628,10 +634,11 @@ export function endPenalties(st: MjState, log: (s: string) => void = () => {}) {
     return tingAfterDiscard(h, st.melds[s], st.missing[s]);
   });
   const move = (from: number, to: number, pts: number, why: string) => {
+    const gid = (st.gid = (st.gid || 0) + 1);
     st.scores[from] -= pts;
     st.scores[to] += pts;
-    st.ledger.push({ seat: from, d: -pts, why });
-    st.ledger.push({ seat: to, d: pts, why: `${from + 1}号${why}` });
+    st.ledger.push({ seat: from, d: -pts, why, gid });
+    st.ledger.push({ seat: to, d: pts, why: `${from + 1}号${why}`, gid });
   };
   for (const s of seats) {
     if (done[s] || !queLeft[s]) continue;

@@ -69,9 +69,11 @@ export function totLine(c: any) {
   const t = c.table;
   if (!t || !t.rounds || !t.total || !t.total.length) return '';
   const me = t.total[c.mySeat] || 0;
-  return `<div class="totrow">本桌 ${t.rounds} 局累计 <b class="${me > 0 ? 'win' : ''}">${
+  // 这行一直写「本桌 N 局累计 −12」，看着像全桌总和，其实是自己那本账。
+  // 数字前面补上「你」，跟下面「我 −12」那一行就能对上看
+  return `<div class="totrow">本桌 ${t.rounds} 局 · 你 <b class="${me > 0 ? 'win' : ''}">${
     me > 0 ? '+' : ''
-  }${me}</b></div>`;
+  }${me}</b> 分</div>`;
 }
 
 export function clearOver(key: string) {
