@@ -179,6 +179,8 @@ export class Table {
   private reTimer: any = null;
   /** 主动离开：标记后不再自动重连 */
   private gone = false;
+  /** 客人侧最近一次收到房主消息的时间：心跳发得出去但没人回，就等于断线了 */
+  private lastRx = 0;
   /** 托管：轮到自己时照电脑的思路自己走，不用手点（客人也支持，自己算自己答，照样发给房主） */
   tut = false;
   /** 本桌累计分 + 已结算局数：连打几局能看总账，换桌（新 Table）才清零 */
@@ -671,7 +673,7 @@ export class Table {
           if (my !== this.seq) return;
           this.onMsg(raw);
         });
-        c.on('close', () => {
+        const lost = () => {
           if (my !== this.seq) return;
           this.connected = false;
           this.emit();
@@ -682,12 +684,15 @@ export class Table {
             this.emit();
             return;
           }
-          // 断线自动重连（切后台、进隧道都会断）
+          // 断线自动重连（切后台、进隧道、房主关页都会断）
           clearTimeout(this.reTimer);
           this.reTimer = setTimeout(() => {
             if (!this.gone && my === this.seq) this.joinRoom(code, name, 5000).catch(() => {});
           }, 2500);
-        });
+        };
+        // 看门狗（startPing）拿到同一个函数，两条路只走一套重连
+        (this as any)._lost = lost;
+        c.on('close', lost);
       });
       peer.on('error', () => fail('连不上联机服务器，检查网络'));
     });
@@ -701,10 +706,13 @@ export class Table {
     } catch {
       return;
     }
+    // 收到任何一条都算房主还活着，心跳看门狗据此判断断没断
+    this.lastRx = Date.now();
     if (m.k === 'welcome') {
       this.mySeat = m.seat;
       this.seats = m.seats;
       this.connected = true;
+      this.lastRx = Date.now();
       this.rejoin = 0;
       this.error = '';
       if (m.gameId && !this.def) this.def = defById(m.gameId) || this.def;
@@ -832,7 +840,19 @@ export class Table {
       this.lastPing = Date.now();
       const m = { k: 'ping', t: this.lastPing } as Msg;
       if (this.mode === 'host') this.bcast(m);
-      else this.send(m);
+      else {
+        this.send(m);
+        /* 房主那边把页面关了、网络断了，conn 的 close 不一定马上来（实测房主关页后
+           客人这边 96 秒还显示「在线」、卡在等房主，永远等不到提示）。
+           心跳还在发却连续 12 秒没收到房主任何消息，就直接当成断线：pill 变「重连中」，
+           并走上和 close 一样的重连链（试满 8 拍再报「和房主断开了」）。 */
+        if (this.connected && this.lastRx && Date.now() - this.lastRx > 12000) {
+          this.connected = false;
+          this.emit();
+          const lost = (this as any)._lost as (() => void) | undefined;
+          if (!this.gone && lost) lost();
+        }
+      }
     }, 4000);
   }
 

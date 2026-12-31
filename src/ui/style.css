@@ -4317,3 +4317,10 @@ input.txt::placeholder {
   /* 收赔账的 max-height 是 30vh（矮屏只有 96px），和上面 min 一起兜住可见性 */
   max-height: none;
 }
+
+/* 客人这边和房主断了：页头那颗「重连中」要显眼，不能和「在线」一个样子 */
+.top .pill.warn {
+  color: #ffb45c;
+  background: rgba(255, 150, 40, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(255, 170, 70, 0.35);
+}

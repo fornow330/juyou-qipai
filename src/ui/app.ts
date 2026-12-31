@@ -328,7 +328,7 @@ export class App {
             ? `<span class="pill tot">累计 ${(t.total[t.mySeat] || 0) > 0 ? '+' : ''}${t.total[t.mySeat] || 0} · ${t.rounds} 局</span>`
             : ''
         }
-        <span class="pill" data-act="net">${t.mode === 'guest' ? (t.connected ? '在线' : '重连中') : t.mode === 'host' ? '房主' : '本机'}${t.rtt != null ? ` · ${t.rtt}ms` : ''}</span>
+        <span class="pill${t.mode === 'guest' && !t.connected ? ' warn' : ''}" data-act="net">${t.mode === 'guest' ? (t.connected ? '在线' : '重连中') : t.mode === 'host' ? '房主' : '本机'}${t.rtt != null && (t.mode !== 'guest' || t.connected) ? ` · ${t.rtt}ms` : ''}</span>
         ${t.mode === 'host' || t.mode === 'guest' ? '<span class="pill clock" data-clock hidden></span>' : ''}
         <button class="btn sm ghost" data-act="leave">退出</button>
       </div>
@@ -433,6 +433,18 @@ export class App {
   /** #gameroot 之外那几块（底栏按钮、错误条）也得跟着更新：
    *  聊天未读计数写在按钮文案里，只重画棋盘的话它会一直停在进桌时的数字。 */
   private syncChrome(t: Table) {
+    /* 页头那颗连线 pill 也得跟着改：以前只同步底栏和错误条，客人这边断线后
+       页头永远停在「在线」（实测房主关页 90 秒还显示在线），玩家完全看不出发生了什么事。 */
+    const net = this.root.querySelector('.pill[data-act="net"]') as HTMLElement | null;
+    if (net) {
+      const txt =
+        t.mode === 'guest' ? (t.connected ? '在线' : '重连中') : t.mode === 'host' ? '房主' : '本机';
+      // 断了还挂着上次的延迟数字看着像没断，断线时就不报 ms
+      const showRtt = t.rtt != null && (t.mode !== 'guest' || t.connected);
+      const full = txt + (showRtt ? ` · ${t.rtt}ms` : '');
+      if (net.textContent !== full) net.textContent = full;
+      net.classList.toggle('warn', t.mode === 'guest' && !t.connected);
+    }
     const act = this.root.querySelector('main > .actions');
     if (act) act.outerHTML = this.chatBtn();
     const eb = this.root.querySelector('.errbar');
