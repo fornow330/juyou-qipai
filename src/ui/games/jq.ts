@@ -409,7 +409,8 @@ export function renderJq(el: HTMLElement, c: Ctx) {
   }
   paintFx(el);
   if (v.phase === 'over') {
-    const nm = (i: number) => esc(c.table.seats[i]?.name || (i === c.mySeat ? '我' : '电脑'));
+    // 自己写「我」：联机房主座位名是「房主」，写出来跟「你赢了」对不上
+    const nm = (i: number) => esc(i === c.mySeat ? '我' : c.table.seats[i]?.name || '电脑');
     const rows = `<div class="res"><span>${nm(c.mySeat)}</span><span>剩 ${v.alive ? v.alive[c.mySeat] : '-'} 子</span></div>
       <div class="res"><span>${nm(1 - c.mySeat)}</span><span>剩 ${v.alive ? v.alive[1 - c.mySeat] : '-'} 子</span></div>`;
     const t = v.winner === 2 ? '和棋' : v.winner === c.mySeat ? '你赢了' : '你输了';

@@ -711,6 +711,9 @@ export class App {
   leaveTable() {
     clearInRoom();
     this.stopClock();
+    // 结算层和各弹层是挂在 body 上的，不属于 #app：退出时不清，
+    // 回到首页还挂着一条「再来一局」（点它等于叫一个已经退掉的桌子重开）
+    document.querySelectorAll('.overlay, .sheet').forEach((n) => n.remove());
     // 房主主动退出才算真的散房：存档就是给「误刷新」留的后路，主动走人不该再挂着一条
     if (this.table?.mode === 'host' && this.table.hostCode) clearHostSaved(this.table.hostCode);
     this.table?.leave();

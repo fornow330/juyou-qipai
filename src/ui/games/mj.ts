@@ -135,7 +135,7 @@ export function renderMj(el: HTMLElement, c: Ctx) {
   const huKey = `${winsAll.length}`;
   if (winsAll.length && huBar.key !== huKey) {
     const w = winsAll[winsAll.length - 1];
-    const who = c.table.seats[w.seat]?.name || `座位${w.seat}`;
+    const who = w.seat === c.mySeat ? '我' : c.table.seats[w.seat]?.name || `座位${w.seat}`;
     const nm = (w.names || []).filter((x: string) => x !== '自摸');
     huBar = { key: huKey, until: Date.now() + 3000 };
     huBarText = `${w.from < 0 ? `${who} 自摸` : `${who} 胡牌`}｜${nm.join('·') || '平胡'}｜${w.points} 分`;
@@ -551,7 +551,8 @@ function overlay(c: Ctx, v: any) {
       agg.set(k, (agg.get(k) || 0) + l.d);
     }
   }
-  const who = (seat: number) => esc(c.table.seats[seat]?.name || `座位${seat}`);
+  // 自己的行一律写「我」：联机房主座位名就是「房主」，明细里看着像第三个人
+  const who = (seat: number) => esc(seat === c.mySeat ? '我' : c.table.seats[seat]?.name || `座位${seat}`);
   const dealLines = [...deals.values()]
     .filter((g) => g.d > 0)
     .map((g) => {

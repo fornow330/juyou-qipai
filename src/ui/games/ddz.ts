@@ -580,7 +580,9 @@ function overlay(el: HTMLElement, c: Ctx, v: any) {
     .slice()
     .sort((a: any, b: any) => b.score - a.score)
     .map((r: any) => {
-      const nm = c.table.seats[r.seat]?.name || `座位${r.seat}`;
+      // 自己那一行统一写「我」：联机时房主座位的名字就是「房主」，
+      // 结算里写成「房主（地主·加倍） -8」，和头顶「你输了」「我这份×8」对不上号
+      const nm = r.seat === c.mySeat ? '我' : c.table.seats[r.seat]?.name || `座位${r.seat}`;
       const dbls = v.dbl || [];
       const mings = v.ming || [];
       // 每一份的倍数 = 结算倍数 × 地主那一份的翻倍 × 自己这一份的翻倍。

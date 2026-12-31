@@ -228,9 +228,13 @@ export class Table {
       this.rounds++;
       return;
     }
-    if (typeof st.winner === 'number' && st.winner !== 2) {
-      for (let i = 0; i < Math.max(2, this.seats.length); i++) {
-        this.total[i] = (this.total[i] || 0) + (i === st.winner ? 1 : -1);
+    if (typeof st.winner === 'number') {
+      // 和棋也要算一局：以前只有分出胜负才 rounds++，下了四局和了两局，
+      // 结算却写「本桌 2 局」，跟自己点过的「再来一局」次数对不上
+      if (st.winner !== 2) {
+        for (let i = 0; i < Math.max(2, this.seats.length); i++) {
+          this.total[i] = (this.total[i] || 0) + (i === st.winner ? 1 : -1);
+        }
       }
       this.rounds++;
     }
