@@ -581,8 +581,8 @@ function overlay(c: Ctx, v: any) {
     <h2>本局结束</h2>
     <div class="recrow">${recText(rec)}${v.reason ? ` · ${esc(v.reason)}` : ''}</div>
     ${totLine(c)}
-    <div style="margin:8px 0">${rows}</div>
-    <div style="text-align:left;max-height:42vh;overflow:auto">${
+    <div class="ovrows">${rows}</div>
+    <div class="ovextra">${
       extraLines ? `<div class="chatline hd">收赔账（杠分 / 花猪 / 查大叫）</div>${extraLines}` : ''
     }${wins || '<div class="sub">流局，没人胡</div>'}</div>
     ${c.table.mode !== 'guest' ? '<div style="height:12px"></div><button class="btn" data-again>再来一局</button>' : '<div class="sub">等房主开下一局</div>'}

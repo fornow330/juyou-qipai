@@ -117,13 +117,13 @@ const dblBreak = (v: any, c: Ctx) => {
     if (!x) return;
     const nm = s === c.mySeat ? '你' : c.table.seats[s]?.name || `座位${s}`;
     const lord = s === v.landlord ? '（地主）' : '';
-    parts.push(`${nm}${lord}加倍 ×2`);
+    parts.push(`${nm}${lord} 加倍 ×2`);
   });
   // 明牌是叫地主之前单独问的，和加倍是两件事，分开记，别再写成「加倍并明牌 ×4」
   (v.ming || []).forEach((x: number, s: number) => {
     if (!x) return;
     const nm = s === c.mySeat ? '你' : c.table.seats[s]?.name || `座位${s}`;
-    parts.push(`${nm}${s === v.landlord ? '（地主）' : ''}明牌 ×2`);
+    parts.push(`${nm}${s === v.landlord ? '（地主）' : ''} 明牌 ×2`);
   });
   return parts.join(' · ');
 };
@@ -144,7 +144,8 @@ const multBreak = (v: any) => {
   // base 里已经混进了抢地主的翻倍，直接写「叫分 6」会看着像叫分算错
   const robMul = v.robMul || 1;
   const chain = [
-    `叫分 ${v.bid || base}`,
+    // 「叫分 X」在结算页容易被读成「所以总分就是 X」；这里说的是底分
+    `底分 ${v.bid || base}`,
     robMul > 1 ? `抢地主 ×${robMul}` : '',
     boom > 1 ? `炸弹 ${v.bombs} 个 ×${boom}` : '',
     v.spring ? (lwinSpring(v) ? '春天 ×2' : '反春天 ×2') : '',
@@ -152,7 +153,8 @@ const multBreak = (v: any) => {
     .filter(Boolean)
     .join(' · ');
   // 「每家 1 份」是份数不是倍数，塞进乘法链里会写成 3 × 2 = 3，改成末尾一句话
-  return chain + (unit > 1 ? `　与 ${unit} 家分别结算` : '');
+  // 「底分 2　与 2 家分别结算」连着一行读下来像「叫分跟 2 家结算」，换行分开
+  return chain + (unit > 1 ? `<br>与 ${unit} 家分别结算` : '');
 };
 
 const lwinSpring = (v: any) => v.result && v.result.some((r: any) => r.seat === v.landlord && r.score > 0);
@@ -580,9 +582,16 @@ function overlay(el: HTMLElement, c: Ctx, v: any) {
     .map((r: any) => {
       const nm = c.table.seats[r.seat]?.name || `座位${r.seat}`;
       const dbls = v.dbl || [];
-      const liMul = dbls[v.landlord] ? 2 : 1;
-      const per = r.seat === v.landlord ? null : (v.finalMult ?? 1) * liMul * (dbls[r.seat] ? 2 : 1);
-      const tag = r.seat === v.landlord ? '（地主）' : dbls[r.seat] ? '（加倍）' : '';
+      const mings = v.ming || [];
+      // 每一份的倍数 = 结算倍数 × 地主那一份的翻倍 × 自己这一份的翻倍。
+      // 以前这里只乘了「加倍」、漏了「明牌」：明牌的农民那行写着「×4」、
+      // 右边金额却是 +8，跟顶部「我这份 ×8」也对不上，看着像算错了钱。
+      const dblOf = (s: number) => (dbls[s] ? 2 : 1) * (mings[s] ? 2 : 1);
+      const per = r.seat === v.landlord ? null : (v.finalMult ?? 1) * dblOf(v.landlord) * dblOf(r.seat);
+      const tags = [r.seat === v.landlord ? '地主' : '', dbls[r.seat] ? '加倍' : '', mings[r.seat] ? '明牌' : '']
+        .filter(Boolean);
+      // 「电脑2（地主）（加倍）」两个括号连排太啰嗦，合成一个
+      const tag = tags.length ? `（${tags.join('·')}）` : '';
       return `<div class="res"><span class="${r.score > 0 ? 'win' : ''}">${esc(nm)}${tag}${
         per ? `<i class="per">×${per}</i>` : ''
       }</span><span class="${r.score > 0 ? 'win' : ''}">${r.score > 0 ? '+' : ''}${r.score}</span></div>`;

@@ -4117,21 +4117,25 @@ input.txt::placeholder {
   flex-direction: column;
   overflow: hidden;
 }
-.overlay .card2 > h2,
-.overlay .card2 > .sub,
-.overlay .card2 > .recrow,
-.overlay .card2 > .totrow,
-.overlay .card2 > .ovrows,
-.overlay .card2 > .btn,
-.overlay .card2 > .res {
+.overlay .card2 > * {
   flex: none;
 }
-.overlay .card2 > .ovrows {
+.overlay .card2 > .btn {
+  flex: none;
+}
+.overlay .card2 > .ovrows,
+.overlay .card2 > .orows,
+.overlay .card2 > .ovextra {
   margin: 10px 0;
   min-height: 0;
   flex: 0 1 auto;
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+/* 麻将的收赔账是明细里的明细，让它自己有上限，别跟着无限长 */
+.overlay .card2 > .ovextra {
+  max-height: 30vh;
+  text-align: left;
 }
 .overlay .card2 > .ovrows > .res:last-child {
   border-bottom: 0;

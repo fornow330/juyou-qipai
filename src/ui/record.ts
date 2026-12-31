@@ -51,7 +51,9 @@ export function recordOnce(gameId: string, key: string, res: 'w' | 'd' | 'l'): R
 /** 「3 局 · 2 胜 1 负」，一行够看 */
 export function recText(r: Rec): string {
   if (!r.n) return '还没有战绩';
-  const bits = [`${r.n} 局`];
+  // 结算层里这行紧挨着「本桌 N 局 · 你 X 分」，两行都是「N 局」容易看串：
+  // 前者是本机打过的全部局数（历史），后者是这一桌。给它加个头
+  const bits = [`战绩 ${r.n} 局`];
   if (r.w) bits.push(`${r.w} 胜`);
   if (r.d) bits.push(`${r.d} 平`);
   if (r.l) bits.push(`${r.l} 负`);
