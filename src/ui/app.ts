@@ -657,7 +657,7 @@ export class App {
         this.openChat();
         break;
       case 'rules':
-        this.openRules();
+        this.openRules(this.table?.def?.id);
         break;
       case 'mute':
         setMuted(!isMuted());
@@ -834,26 +834,35 @@ export class App {
     });
   }
 
-  openRules() {
+  openRules(focus?: string) {
     const sheet = document.createElement('div');
     sheet.className = 'sheet';
     sheet.innerHTML = `<div class="inner rules">
       <h3>规则与联机</h3>
+      <div class="rtabs">${[
+        ['ddz', '斗地主'],
+        ['xq', '象棋'],
+        ['jq', '军棋'],
+        ['mj', '麻将'],
+        ['time', '计时'],
+      ]
+        .map(([k, t]) => `<button class="rtab" data-go="${k}">${t}</button>`)
+        .join('')}</div>
       <div class="rscroll">
       <p class="sub" style="margin-bottom:10px">同一局的每台手机跑同一份局面，只用同一个随机种子；游戏每问一个问题就编号，轮到谁的手机回答就发出去，别人的手机等到这个编号的回答再继续。房主居中转发并保存全部回答，掉线回来把错过的补给他。</p>
-      <div class="chatline"><b>斗地主</b>：54 张。发完牌先问一轮「明牌」（手牌亮给全桌看，只翻自己那一份 ×2；亮出去之后电脑会拿你剩的牌算你接不接得住，残局尤其明显，所以牌不硬别明），再叫分 1–3 作底分。叫完之后其余两家依次决定「抢地主 / 不抢」——抢一次整局倍数翻一倍，抢到的人直接当地主，被抢的人下一圈还能反抢（最多两圈）。地主定下后每人依次选「加倍 / 不加倍」：地主加倍全场翻倍，农民加倍只翻他自己那份。出一手炸弹（含王炸）翻一倍，春天（农民一手没出）与反春天（地主只出一手）再各翻一倍；地主对两农。</div>
-      <div class="chatline"><b>四人斗地主</b>：两副 108 张，地主 33 张对三农；同点四张起就是炸弹，五到八张同点的炸弹更大（张数多的压张数少的，同张数比点数）。</div>
-      <div class="chatline"><b>象棋</b>：红先黑后，绝杀、困毙判负；一直重复将军不变着是「长将」，判负；同一局面第三次出现（没人连将）或 60 回合无吃子作和。</div>
-      <div class="chatline"><b>军棋·棋盘</b>：5 列 × 12 格，双方各 6 排。每方 5 个行营（梅花形摆在第 3、4、5 排）、23 个兵站、2 个大本营（底线两侧）。</div>
+      <div class="rgroup" id="r-ddz"><div class="chatline"><b>斗地主</b>：54 张。发完牌先问一轮「明牌」（手牌亮给全桌看，只翻自己那一份 ×2；亮出去之后电脑会拿你剩的牌算你接不接得住，残局尤其明显，所以牌不硬别明），再叫分 1–3 作底分。叫完之后其余两家依次决定「抢地主 / 不抢」——抢一次整局倍数翻一倍，抢到的人直接当地主，被抢的人下一圈还能反抢（最多两圈）。地主定下后每人依次选「加倍 / 不加倍」：地主加倍全场翻倍，农民加倍只翻他自己那份。出一手炸弹（含王炸）翻一倍，春天（农民一手没出）与反春天（地主只出一手）再各翻一倍；地主对两农。</div>
+      <div class="chatline"><b>四人斗地主</b>：两副 108 张，地主 33 张对三农；同点四张起就是炸弹，五到八张同点的炸弹更大（张数多的压张数少的，同张数比点数）。</div></div>
+      <div class="rgroup" id="r-xq"><div class="chatline"><b>象棋</b>：红先黑后，绝杀、困毙判负；一直重复将军不变着是「长将」，判负；同一局面第三次出现（没人连将）或 60 回合无吃子作和。</div></div>
+      <div class="rgroup" id="r-jq"><div class="chatline"><b>军棋·棋盘</b>：5 列 × 12 格，双方各 6 排。每方 5 个行营（梅花形摆在第 3、4、5 排）、23 个兵站、2 个大本营（底线两侧）。</div>
       <div class="chatline"><b>军棋·走法</b>：公路一格；铁路直行不限格数，中间有子就过不去、不许拐弯（双方各自的第 2 排、各自前线、左右两条边线，加中间第 3 列贯通，遇行营断开）；工兵在铁路上可以任意拐弯。地雷和军旗不能动。<b>斜线只通行营</b>：两个普通格斜对角挨着不能走，只有当起点或终点是行营（圆圈）时才多出四个斜角——行营是棋盘上唯一的十字路口，所以站在圆圈里能斜着走一步，也能从斜角一步走进空行营。</div>
       <div class="chatline"><b>军棋·行营</b>：安全区，里面的子按公路走一步（含四个斜角，共 8 个方向）、能打外面的子，自己谁都吃不到；空行营谁都能进，一个行营只能站一个子。</div>
-      <div class="chatline"><b>军棋·大本营</b>：军旗必在两个大本营之一；任何子进了大本营就永远不能再动，但大本营不提供保护，里面的子照样能被吃。</div>
-      <div class="chatline"><b>军棋·布阵</b>：军旗在大本营之一、3 枚地雷只能放最后两排、2 枚炸弹不能放第一排、行营开局必须空着，25 子正好占满 23 个兵站加 2 个大本营。</div>
-      <div class="chatline"><b>军棋·交战</b>：司令＞军长＞师长＞旅长＞团长＞营长＞连长＞排长＞工兵，大吃小、同级同归于尽；炸弹碰任何子同归于尽（碰军旗例外，直接夺旗）；地雷只有工兵能挖，别的子碰上去自己死、雷还在。交战双方亮明，进大本营的子、司令阵亡后该方军旗也亮明，收局时整盘亮开好复盘。</div>
-      <div class="chatline"><b>军棋·胜负</b>：夺得军旗或对方无子可动获胜；连续 160 步没打过一仗判和。</div>
-      <div class="chatline"><b>血流成河·换三张</b>：108 张，换三张（四人各选 3 张同花色的牌，按 下家/对家/上家 方向一次性换过去）→ 定缺 → 碰杠胡。有缺门的牌必须先打完才能碰、杠、胡。胡牌不退场，接着摸打，一手牌可以多次胡，一炮也能多响，一直打到牌墙摸完。</div>
-      <div class="chatline"><b>算番</b>：平胡 1 番起，对对胡 +2、七对 +4、龙七对 +8、清一色 +4、金钩钓 +4，每有一组四张算 1 个「根」加 1 番，自摸/杠上花/抢杠胡各 +1；得分 = 2^(番-1)，封顶 32 分，点炮由放炮那家付，自摸三家各付。</div>
-      <div class="chatline"><b>计时</b>：联机时顶栏会显示「还剩几秒」，轮到谁 40 秒不操作，就由电脑按最保守的一步替他走（明牌兜底不明牌、叫分兜底 1 分、抢地主兜底不抢、加倍兜底不加倍、出牌兜底按电脑的判断出一手（压不住才过）、棋类走第一个合法着法）；单机练习不计时，想多久都行。</div>
+      <div class="chatline"><b>军棋·大本营</b>：军旗必在两个大本营之一，另一个大本营开局只放地雷。开棋之后<b>任何子都走不进自己的大本营</b>（进去就再也出不来，干脆禁掉，所以摆阵时就要想好），大本营也不提供保护，里头的子照样能被吃——对方一路攻到军旗那一格就是夺旗。</div>
+      <div class="chatline"><b>军棋·布阵</b>：军旗在两个大本营之一、另一个大本营只摆 1 枚地雷；剩下 2 枚地雷只能放最后两排、2 枚炸弹不能放第一排、行营开局必须空着，25 子正好占满 23 个兵站加 2 个大本营。</div>
+      <div class="chatline"><b>军棋·交战</b>：司令＞军长＞师长＞旅长＞团长＞营长＞连长＞排长＞工兵，大吃小、同级同归于尽；炸弹碰任何子同归于尽（碰军旗例外，直接夺旗）；地雷只有工兵能挖，别的子碰上去自己死、雷还在。交过手的两个子互相亮明，司令阵亡后该方军旗也亮明，收局时整盘亮开好复盘。</div>
+      <div class="chatline"><b>军棋·胜负</b>：夺得军旗或对方无子可动获胜；连续 160 步没打过一仗判和。</div></div>
+      <div class="rgroup" id="r-mj"><div class="chatline"><b>血流成河·换三张</b>：108 张，换三张（四人各选 3 张同花色的牌，按 下家/对家/上家 方向一次性换过去）→ 定缺 → 碰杠胡。有缺门的牌必须先打完才能碰、杠、胡。胡牌不退场，接着摸打，一手牌可以多次胡，一炮也能多响，一直打到牌墙摸完。</div>
+      <div class="chatline"><b>算番</b>：平胡 1 番起，对对胡 +2、七对 +4、龙七对 +8、清一色 +4、金钩钓 +4，每有一组四张算 1 个「根」加 1 番，自摸/杠上花/抢杠胡各 +1；得分 = 2^(番-1)，封顶 32 分，点炮由放炮那家付，自摸三家各付。</div></div>
+      <div class="rgroup" id="r-time"><div class="chatline"><b>计时</b>：联机时顶栏会显示「还剩几秒」，轮到谁 40 秒不操作，就由电脑按最保守的一步替他走（明牌兜底不明牌、叫分兜底 1 分、抢地主兜底不抢、加倍兜底不加倍、出牌兜底按电脑的判断出一手（压不住才过）、棋类走第一个合法着法）；单机练习不计时，想多久都行。</div></div>
       <div class="chatline"><b>收局算账</b>：牌墙摸完先查两道再结——<b>花猪</b>（手里还捏着定缺那门牌，一眼能看出没打干净）赔给其他三家各 16 分；<b>查大叫</b>（缺门打干净了却没听牌）按每个听牌家能胡的最大番赔给他，封顶 32 分。胡过牌的人已经落袋，不再参与这两道检查。</div>
       <div class="chatline"><b>杠分</b>：暗杠全桌各付 2 分，补杠各付 1 分，直杠由点杠的那家付 2 分；补杠被人抢杠胡，这一杠就不成立、杠分也不下；牌墙摸完就不能杠了。</div>
       </div>
@@ -862,6 +871,24 @@ export class App {
       <div style="height:10px"></div>
     </div>`;
     document.body.appendChild(sheet);
+    const sc = sheet.querySelector('.rscroll') as HTMLElement | null;
+    const jump = (k: string) => {
+      const node = sheet.querySelector(`#r-${k}`) as HTMLElement | null;
+      if (!node || !sc) return;
+      // 用两个矩形相减算相对位置：offsetTop 的 offsetParent 是内层容器，
+      // 直接拿它当 scrollTop 会少算头顶的标题和标签那一截（实测差 110px）
+      const top = node.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - 8;
+      sc.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+      sheet.querySelectorAll('.rtab').forEach((n) => n.classList.toggle('on', (n as HTMLElement).dataset.go === k));
+    };
+    sheet.querySelectorAll('.rtab').forEach((n) => {
+      (n as HTMLElement).onclick = () => jump((n as HTMLElement).dataset.go || '');
+    });
+    // 从哪个玩法的页面点进来就先跳到那一段：一屏就够看，不用从头找
+    const alias: Record<string, string> = { ddz3: 'ddz', ddz4: 'ddz', xiangqi: 'xq', junqi: 'jq', majiang: 'mj' };
+    const k0 = focus ? alias[focus] : '';
+    // 刚插进 DOM 那一刻 rscroll 还没算出高度，offsetTop 会偏小；等两帧再跳
+    if (k0) requestAnimationFrame(() => requestAnimationFrame(() => jump(k0)));
     sheet.onclick = (e) => {
       if ((e.target as HTMLElement).hasAttribute('data-close') || e.target === sheet) sheet.remove();
     };

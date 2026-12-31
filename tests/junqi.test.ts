@@ -243,3 +243,23 @@ describe('军棋', () => {
     expect(setupProblem(inCamp, 0)).not.toBe('');
   });
 });
+
+describe('军棋·收局复盘', () => {
+  it('打完把整盘亮开：对方没交过手的子也能看清是什么（规则里写了"收局整盘亮开"）', () => {
+    const g: any = create({ seed: 21, seats: 2, opts: {} });
+    const st: any = g.state;
+    st.phase = 'play';
+    st.pieces = [
+      { o: 0, t: T.Shizhang, c: cell(2, 6), dead: false, rev: false },
+      { o: 1, t: T.Junzhang, c: cell(2, 5), dead: false, rev: false },
+    ];
+    const live: any = junqi.view(st, 0);
+    expect(live.cells.filter((x: any) => x && x.hidden).length).toBeGreaterThan(0);
+    st.phase = 'over';
+    st.winner = 0;
+    st.reason = '夺得军旗';
+    const done: any = junqi.view(st, 0);
+    expect(done.cells.filter((x: any) => x && x.hidden).length).toBe(0);
+    expect(done.cells[cell(2, 5)].t).toBe(T.Junzhang);
+  });
+});

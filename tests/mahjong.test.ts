@@ -286,7 +286,8 @@ describe('收局查花猪 / 查大叫', () => {
     );
     endPenalties(st);
     expect(st.scores.reduce((a: number, b: number) => a + b, 0)).toBe(0);
-    expect(st.ledger.some((l: any) => String(l.why).includes('未听牌'))).toBe(true);
+    // 记账名统一成「查大叫」，跟规则弹层和结算标题叫一个名字，玩家才对得上
+    expect(st.ledger.some((l: any) => String(l.why).includes('查大叫'))).toBe(true);
   });
   it('刚碰完牌墙就空（手牌 3n+2）按「打掉一张还能听」判，不能一口咬定没听牌', () => {
     // 2 号手上 5 张：3万4万5万 + 1筒1筒，副露 3 组碰，缺条没缺门。
@@ -307,7 +308,7 @@ describe('收局查花猪 / 查大叫', () => {
     };
     endPenalties(st);
     // 2 号不该挨「未听牌」的罚
-    expect(st.ledger.some((l: any) => l.seat === 2 && String(l.why) === '未听牌')).toBe(false);
+    expect(st.ledger.some((l: any) => l.seat === 2 && String(l.why) === '查大叫')).toBe(false);
     // 反过来他作为听牌家要收分（0 号、1 号、3 号都没听）
     expect(st.ledger.some((l: any) => l.seat === 2 && l.d > 0)).toBe(true);
     expect(st.scores[2]).toBeGreaterThan(0);

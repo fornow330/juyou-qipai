@@ -653,7 +653,7 @@ export function endPenalties(st: MjState, log: (s: string) => void = () => {}) {
       const pts = Math.max(
         ...ting[o].map((e) => pointsOf(fanOf(e.hand, st.melds[o], false, false, false, e.t).fan)),
       );
-      move(s, o, pts, '未听牌');
+      move(s, o, pts, '查大叫');
       log(`${s + 1} 号没听牌，赔 ${o + 1} 号 ${pts} 分`);
     }
   }

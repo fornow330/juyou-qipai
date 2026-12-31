@@ -4140,3 +4140,36 @@ input.txt::placeholder {
 .overlay .card2 > .ovrows > .res:last-child {
   border-bottom: 0;
 }
+
+/* 规则弹层的分段标签：320 屏上一段文字压 1200px，不认路的人要从头滚到底 */
+.sheet .rtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 0 8px;
+  flex: none;
+}
+.sheet .rtab {
+  flex: none;
+  border: 1px solid var(--line, #d8d2c4);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  padding: 7px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.sheet .rtab.on {
+  background: var(--gold, #c9a227);
+  border-color: var(--gold, #c9a227);
+  color: #231a09;
+  font-weight: 700;
+}
+.sheet .rgroup {
+  display: block;
+}
+.sheet .rgroup > .chatline + .chatline {
+  margin-top: 6px;
+}
