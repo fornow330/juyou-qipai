@@ -4173,3 +4173,38 @@ input.txt::placeholder {
 .sheet .rgroup > .chatline + .chatline {
   margin-top: 6px;
 }
+
+/* 竖屏的象棋页上下各留一截空白（高低屏合计三五百像素），
+   把玩法名字做成淡金水印铺在底下：棋盘不透明，只有空白处漏得出来，
+   不占布局也不影响棋盘的 fit 计算。横屏空白少，就不铺了。 */
+.tablewrap {
+  position: relative;
+}
+.tablewrap > .xqname {
+  display: none;
+}
+@media (orientation: portrait) {
+  .tablewrap > .xqname {
+    display: flex;
+    position: absolute;
+    left: 0;
+    right: 0;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    z-index: 0;
+    font-size: clamp(72px, 27vw, 168px);
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    line-height: 1;
+    color: rgba(201, 162, 39, 0.16);
+    text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
+    user-select: none;
+  }
+}
+.tablewrap > .opps,
+.tablewrap > .center,
+.tablewrap > .mine {
+  position: relative;
+  z-index: 1;
+}

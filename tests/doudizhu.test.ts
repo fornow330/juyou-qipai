@@ -680,3 +680,12 @@ describe('明牌会压住别人的叫分', () => {
     expect(doudizhu3.ai(rig(0), { t: 'bid', seat: 1, d: { high: 0 } } as any)).toBe(3);
   });
 });
+
+describe('斗地主·两张一样的王', () => {
+  it('双小王 / 双大王都当对子（玩家定的规矩），王炸只认一小一大或四张王', () => {
+    expect(detect([16, 16])?.k).toBe('pair');
+    expect(detect([17, 17])?.k).toBe('pair');
+    expect(detect([16, 17])?.k).toBe('rocket');
+    expect(detect([16, 16, 17, 17])?.k).toBe('rocket');
+  });
+});

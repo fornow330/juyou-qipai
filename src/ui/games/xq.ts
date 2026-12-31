@@ -147,6 +147,7 @@ export function renderXq(el: HTMLElement, c: Ctx) {
   const fresh = !xqEl || !el.contains(xqEl) || xqSess !== sess;
   if (fresh) {
     el.innerHTML = `<div class="tablewrap">
+      <div class="xqname" aria-hidden="true">象棋</div>
       <div class="opps"></div>
       <div class="center fit"><div class="xq">${gridSvg()}<div class="xqarw"></div>${cells
         .map((p) => `<div class="${p.cls}" data-cell="${p.i}">${p.inner}</div>`)
@@ -269,6 +270,41 @@ function fitBoard(el: HTMLElement) {
     board.style.width = `${bw}px`;
     board.style.height = `${Math.floor((bw * 10) / 9)}px`;
   }
+  placeName(el, board);
+}
+
+/** 竖屏上下那截空白放玩法名字：按棋盘实际位置算，挑宽的那一头居中摆，
+ *  空白不到 64px 就干脆不摆（375×667 这种只有 54px，摆上去反而挤）。 */
+function placeName(el: HTMLElement, board: HTMLElement) {
+  const name = el.querySelector('.xqname') as HTMLElement | null;
+  const wrap = el.querySelector('.tablewrap') as HTMLElement | null;
+  if (!name || !wrap) return;
+  if (!window.matchMedia || !window.matchMedia('(orientation: portrait)').matches) {
+    name.style.display = '';
+    name.style.top = '';
+    name.style.height = '';
+    return;
+  }
+  const wr = wrap.getBoundingClientRect();
+  const br = board.getBoundingClientRect();
+  const opps = wrap.querySelector('.opps') as HTMLElement | null;
+  const mine = wrap.querySelector('.mine') as HTMLElement | null;
+  const topStart = opps ? opps.getBoundingClientRect().bottom : wr.top;
+  const botEnd = mine ? mine.getBoundingClientRect().top : wr.bottom;
+  const gapTop = Math.max(0, br.top - topStart);
+  const gapBot = Math.max(0, botEnd - br.bottom);
+  const useTop = gapTop >= gapBot;
+  const gap = useTop ? gapTop : gapBot;
+  if (gap < 64) {
+    name.style.display = 'none';
+    return;
+  }
+  name.style.display = 'flex';
+  name.style.top = `${Math.round((useTop ? topStart : br.bottom) - wr.top)}px`;
+  name.style.height = `${Math.round(gap)}px`;
+  // 字号跟着空白高度走：写死 vw 会在窄高屏上撑出空白、压到对手条
+  const fs = Math.round(Math.min(gap * 0.72, wr.width * 0.5));
+  name.style.fontSize = `${fs}px`;
 }
 const scheduleFit = makeFit(fitBoard);
 
