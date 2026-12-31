@@ -449,6 +449,26 @@ export class App {
       if (net.textContent !== full) net.textContent = full;
       net.classList.toggle('warn', t.mode === 'guest' && !t.connected);
     }
+    /* 本桌累计那颗「累计 +12 · 2 局」也只在整个页面重画时才会算出来：
+       进桌时 rounds 还是 0，所以这颗 pill 从来不会自己出现，打完两局页头也一直是空的。
+       桌上有成绩就补一颗出来（插在连线 pill 前面，和整页模板同位置），分数变了就改字。 */
+    const top = this.root.querySelector('.top');
+    const netEl = this.root.querySelector('.pill[data-act="net"]') as HTMLElement | null;
+    if (top && netEl) {
+      let tot = top.querySelector('.pill.tot') as HTMLElement | null;
+      if (t.rounds > 0 && t.total.length) {
+        const mine = t.total[t.mySeat] || 0;
+        const txt = `累计 ${mine > 0 ? '+' : ''}${mine} · ${t.rounds} 局`;
+        if (!tot) {
+          tot = document.createElement('span');
+          tot.className = 'pill tot';
+          netEl.insertAdjacentElement('beforebegin', tot);
+        }
+        if (tot.textContent !== txt) tot.textContent = txt;
+      } else {
+        tot?.remove();
+      }
+    }
     const act = this.root.querySelector('main > .actions');
     if (act) act.outerHTML = this.chatBtn();
     const eb = this.root.querySelector('.errbar');
