@@ -14,6 +14,8 @@ const ICONS: Record<string, string> = { ddz3: '🃏', ddz4: '🃏', xiangqi: '�
    以前只能重新问房主房间码。记下来之后首页直接给一颗「回到房间」，
    点进去走的就是正常的加入流程（客人靠整局日志重放，局面不会丢）。 */
 const LAST_ROOM_KEY = 'qipai.lastRoom.v1';
+/** 刷新前留下的时间戳：拿到就说明是「刚刷新」，房主可以按原局面自动接回 */
+const RESUME_HINT = 'qipai.resumeHint.v1';
 /** 此刻正待在房间里：刷新页面（误触、地址栏回退、系统回收后还原）时靠它自动回房。
  *  存 sessionStorage：刷新保留，主动离开要清，新开标签页不该自动跳进别人的房间 */
 const IN_ROOM_KEY = 'qipai.inRoom.v1';
@@ -128,7 +130,34 @@ export class App {
     window.addEventListener('orientationchange', this.onResize);
     // 刷新/关页面不算「解散房间」：房主那侧有存档能接回来，客人也还在重连，
     // 这里要是喊一句「房主离开了房间」，客人就直接放弃了
-    window.addEventListener('beforeunload', () => this.table?.leave(true));
+    /* 房主手滑下拉刷新、或者手机把页面回收了：这一局已经开局，按原局面直接建回来，
+       省得每次都要自己再点一次「继续当房主」。只认 6 秒内的刷新 —— 提示放在
+       sessionStorage 里，关掉标签页就没了，第二天打开不会莫名其妙回到旧牌桌。 */
+    const hint = Number(sessionStorage.getItem(RESUME_HINT) || 0);
+    sessionStorage.removeItem(RESUME_HINT);
+    if (hint && Date.now() - hint < 6000) {
+      const hs = readHostSaved();
+      if (hs && hs.cfg) {
+        setTimeout(() => {
+          if (this.screen !== 'home' || this.table) return;
+          this.action('resume', document.body);
+        }, 400);
+      }
+    }
+    const markRefresh = () => {
+      try {
+        sessionStorage.setItem(RESUME_HINT, String(Date.now()));
+      } catch {
+        /* 无痕模式没有 sessionStorage，刷新后只是不自动接回，不影响别的 */
+      }
+    };
+    // 手机上把页面切后台、被系统回收时只会走 pagehide，不会走 beforeunload，
+    // 两个都记一下；pagehide 这侧不 leave，连接留着等回来
+    window.addEventListener('pagehide', markRefresh);
+    window.addEventListener('beforeunload', () => {
+      markRefresh();
+      this.table?.leave(true);
+    });
   }
 
   /** 挂上一张桌子：桌子自己知道玩什么时把 def 同步给界面 */
@@ -213,7 +242,7 @@ export class App {
         </div>
       </div>
       </div>
-      <div class="footer">联机方式同 rich4-renew-app 派对模式：锁步同步，只传回答</div>
+      <div class="footer">锁步联机：只发你点的那一下，网络慢也不容易掉步</div>
       </div>`;
   }
 
