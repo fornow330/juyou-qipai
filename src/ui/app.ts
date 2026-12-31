@@ -235,13 +235,16 @@ export class App {
       } else {
         const me = t.mode === 'guest' ? i === t.mySeat : s.id === t.id;
         cells.push(`<div class="seat ${me ? 'me' : ''}">
-          <div><b>${esc(s.name)}</b> ${i === 0 ? '<span class="tag">房主</span>' : ''}</div>
-          <div class="tag">${s.ai ? '电脑' : me ? '我' : s.away ? '断线中' : '在线'}</div>
+          <div><b>${esc(s.name)}</b> ${i === 0 && s.name !== '房主' ? '<span class="tag">房主</span>' : ''}</div>
+          <div class="tag">${s.ai ? '电脑' : me ? '你' : s.away ? '断线中' : '在线'}</div>
         </div>`);
       }
     }
     const canStart = seats.filter((s) => !s.ai).length >= 1;
+    /* 横屏手机上 #app 默认还按 560 宽居中，四个座位只能排成 3+1 两行，
+       底部聊天栏被顶到屏外。包一层 roompage，横屏时单独放宽到全宽。 */
     return `
+      <div class="roompage">
       ${t.error ? `<div class="errbar">${esc(t.error)}<button class="btn sm" data-act="home">回首页</button></div>` : ''}
       <div class="h1">${def.name}</div>
       <p class="sub">${def.desc}</p>
@@ -266,7 +269,8 @@ export class App {
       <div class="panel" style="margin-top:12px">
         <div class="chatline">把房间码告诉朋友，他在自己手机上输入就能进来；空着的座位由电脑补上。</div>
       </div>
-      ${this.chatBtn()}`;
+      ${this.chatBtn()}
+      </div>`;
   }
 
   /* ---------------- 牌桌 ---------------- */
