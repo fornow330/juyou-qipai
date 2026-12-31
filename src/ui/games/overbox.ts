@@ -43,7 +43,7 @@ export function showOver(
     <h2>${title}</h2>
     <div class="sub">${sub}</div>
     ${rec ? `<div class="recrow">${rec}</div>` : ''}
-    ${rows ? `<div style="margin:10px 0">${rows}</div>` : ''}
+    ${rows ? `<div class="ovrows">${rows}</div>` : ''}
     ${canAgain ? '<button class="btn" data-again>再来一局</button>' : '<div class="sub">等房主开下一局</div>'}
     <div style="height:10px"></div>
     <button class="btn ghost sm" data-close>看看棋盘</button>

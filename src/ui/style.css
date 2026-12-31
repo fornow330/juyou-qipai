@@ -4093,3 +4093,46 @@ input.txt::placeholder {
     bottom: 20px;
   }
 }
+
+/* 320 宽的房间页：开始游戏 / 电脑补满 / 退出 三个按钮挤在一行，
+   前两个被压到 60 多像素，文字折成「开始游 / 戏」「电脑补 / 满」，看着像坏了。
+   窄屏收薄内边距并禁止折行，三个按钮能整整齐齐站成一排。 */
+@media (max-width: 400px) {
+  .roompage .row .btn {
+    white-space: nowrap;
+    padding: 9px 10px;
+    font-size: 14px;
+  }
+  .roompage .row .btn.sm {
+    padding: 7px 9px;
+    font-size: 12.5px;
+  }
+}
+
+/* 麻将一局能收出十几条明细（每次胡牌、杠分、花猪、查大叫），结算卡内部就超过一屏。
+   原来整张卡上下滚，「再来一局 / 看看棋盘」被推到滚不到的位置——320 屏实测按钮在屏外。
+   现在卡改成纵向弹性：标题和按钮固定，明细区自己滚，两个按钮永远看得见。 */
+.overlay .card2 {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.overlay .card2 > h2,
+.overlay .card2 > .sub,
+.overlay .card2 > .recrow,
+.overlay .card2 > .totrow,
+.overlay .card2 > .ovrows,
+.overlay .card2 > .btn,
+.overlay .card2 > .res {
+  flex: none;
+}
+.overlay .card2 > .ovrows {
+  margin: 10px 0;
+  min-height: 0;
+  flex: 0 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.overlay .card2 > .ovrows > .res:last-child {
+  border-bottom: 0;
+}
