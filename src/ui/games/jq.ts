@@ -539,11 +539,12 @@ function tipText(c: Ctx, v: any, ask: any, setup: boolean) {
   if (v.phase === 'setup') return `等 ${esc(c.table.seats[ask?.seat]?.name || '对方')} 布阵…`;
   if (!ask) return '等待…';
   if (ask.seat === c.mySeat) {
-    if (!v.last) return '你出动';
+    // 「你出动」玩家不知道是让自己动还是要等（象棋那边写的是「该你走」），统一成祈使句
+    if (!v.last) return '该你走';
     // 自己走的子可以直接报名字，比只看坐标好回想。
     // 坐标下面那行日志已经在写了，这里不再重复一遍同样的「第X列第Y行 → …」
     const nm = v.last.by === c.mySeat && v.last.t > 0 ? T_NAME[v.last.t] : '';
-    return nm ? `你出动（上一步：${nm}）` : '你出动';
+    return nm ? `该你走（上一步：${nm}）` : '该你走';
   }
   return `等 ${esc(c.table.seats[ask.seat]?.name || '')} 走棋…`;
 }

@@ -3867,6 +3867,52 @@ input.txt::placeholder {
   }
 }
 
+/* 更矮的横屏（568×320、640×360 这类分屏/老机型横握）：
+   两列三行的卡片还有 313 高，加上标题和页脚就顶出屏幕 96px。
+   先收薄卡片，再矮就把描述行整行省掉——名字和战绩还留着，卡还是能点。 */
+@media (orientation: landscape) and (max-height: 380px) {
+  .homes > .hmain > .sub {
+    margin-bottom: 6px;
+    font-size: 11.5px;
+  }
+  .homes .grid .gamecard {
+    padding: 6px 9px;
+    gap: 7px;
+  }
+  .homes .grid .gamecard .ic {
+    width: 28px;
+    height: 28px;
+    font-size: 16px;
+    border-radius: 9px;
+  }
+  .homes .grid .gamecard .nm {
+    font-size: 13.5px;
+  }
+  .homes .grid .gamecard .ds {
+    font-size: 9.5px;
+    line-height: 1.2;
+  }
+  .homes > .footer {
+    font-size: 10.5px;
+    margin-top: 0;
+  }
+}
+@media (orientation: landscape) and (max-height: 340px) {
+  .homes .grid .gamecard .ds {
+    display: none;
+  }
+  /* 320 高的横屏上房间页还差 17px，玩法描述那行只能让位（标题里已有玩法名） */
+  .roompage > .sub {
+    display: none;
+  }
+  .homes > .hmain > .sub {
+    display: none;
+  }
+  .homes .grid {
+    gap: 7px;
+  }
+}
+
 @media (orientation: portrait) and (max-width: 430px) {
   .homes .grid {
     grid-template-columns: 1fr 1fr;
@@ -3974,6 +4020,33 @@ input.txt::placeholder {
   }
   .seat.empty {
     justify-content: center;
+  }
+}
+
+/* 再矮一点的横屏（568×320、640×360）：房间页「说明面板 + 按钮行」把
+   💬聊天/规则/🔊 顶到屏外 24~64px，点不到。说明文字在矮横屏省掉（内容在「规则」里也有），
+   面板内边距和行距一起收薄。 */
+@media (orientation: landscape) and (max-height: 380px) {
+  .roompage > .panel {
+    padding: 8px;
+  }
+  .roompage > .panel > .row {
+    margin-top: 8px !important;
+  }
+  .roompage .seats {
+    gap: 6px;
+    margin-top: 8px !important;
+  }
+  /* 「把房间码告诉朋友…」这块只是提示，矮横屏直接让位给底部按钮 */
+  .roompage > .panel:has(.chatline) {
+    display: none;
+  }
+  .roompage .h1 {
+    font-size: 17px;
+  }
+  .roompage > .sub {
+    font-size: 11.5px;
+    margin: 0;
   }
 }
 
