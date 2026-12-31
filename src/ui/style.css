@@ -4008,3 +4008,88 @@ input.txt::placeholder {
     padding: 8px 16px;
   }
 }
+
+/* ---------- 斗地主：轮到自己出牌时矮屏会多出一行按钮 ----------
+   320×568 打到中期（四人局手上还有 25 张）时，「提示 / 出牌 / 不要」这行一出现，
+   整页就高 36px，底部的「💬 聊天 / 规则 / 🔊」被顶到屏外，点不到。
+   AI 回合按钮少、页面又矮回去，所以这问题只在轮到自己时冒出来。
+   矮屏把操作按钮、出牌区、手牌一起收薄，两排手牌正好让开一行按钮的高度。 */
+@media (max-height: 620px) {
+  .ddz .actions {
+    gap: 8px;
+    padding: 0 0 2px;
+  }
+  .ddz .actions .btn {
+    padding: 7px 14px;
+    font-size: 13.5px;
+    border-radius: 10px;
+  }
+  .ddz .felt {
+    min-height: 40px;
+  }
+  .ddz .hand {
+    padding: 3px 0 1px;
+    margin-top: 1px;
+  }
+  .ddz .hand .card {
+    height: 43px;
+    width: 30px;
+    margin-left: calc(var(--st, 18px) - 30px);
+  }
+}
+
+/* 矮屏斗地主再收一档：33 张手牌两排 + 座位卡 + 按钮行，整块高过一屏时
+   「提示 / 出牌 / 不要」会被推到屏外，玩家根本点不到出牌。
+   把 ddz 变成真正可收缩的 flex：table 让出空间，me（座位+手牌+按钮）永远贴底可见。 */
+@media (max-height: 620px) {
+  .ddz {
+    overflow: hidden;
+    gap: 4px;
+  }
+  .ddz-table {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+  .ddz-table .col {
+    min-height: 0;
+    overflow: hidden;
+  }
+  .ddz-table .mid {
+    min-height: 0;
+    justify-content: flex-start;
+    gap: 4px;
+    overflow: hidden;
+  }
+  .ddz .felt {
+    min-height: 0;
+    overflow: hidden;
+  }
+  .ddz-me {
+    flex: none;
+    gap: 3px;
+  }
+  .ddz .actions {
+    flex: none;
+  }
+  .ddz-me .seat {
+    padding: 4px 8px;
+  }
+}
+
+/* 军棋页在 320 宽会多出 0.5px 高度、被浏览器取整成 1px 纵向滚动，
+   手指在棋盘上滑动时整页会轻微晃一下。军棋页本身不需要纵向滚动，直接裁掉。 */
+#app:has(.jq) {
+  height: 100%;
+  overflow: hidden;
+}
+
+/* 窄屏竖屏下 toast 原来固定离底 92px，正好落在棋盘底部两排棋子上：
+   「这枚棋子现在动不了」这种高频提示一来就挡住半行棋子。挪到贴近底栏的位置。 */
+/* 只挪军棋/象棋这两类「整屏棋盘、底栏没有操作按钮」的页面；
+   斗地主、麻将在底部有出牌按钮，toast 挪到那儿反而会盖住按钮。 */
+@media (max-width: 430px) and (orientation: portrait) {
+  #app:has(.jq) .toast,
+  #app:has(.xq) .toast {
+    bottom: 20px;
+  }
+}
