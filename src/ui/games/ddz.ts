@@ -640,9 +640,10 @@ function overlay(el: HTMLElement, c: Ctx, v: any) {
     <div class="orows">${rows}</div>
     ${rec ? `<div class="recrow">${recText(rec)}</div>` : ''}
     ${totLine(c)}
-    ${canAgain ? '<button class="btn" data-again>再来一局</button>' : '<div class="sub">等房主开下一局</div>'}
-    <div style="height:10px"></div>
-    <button class="btn ghost sm" data-close>看牌面</button>
+    <div class="obtns">
+      ${canAgain ? '<button class="btn" data-again>再来一局</button>' : '<div class="sub">等房主开下一局</div>'}
+      <button class="btn ghost sm" data-close>看牌面</button>
+    </div>
   </div>`;
   document.body.appendChild(div);
   div.onclick = (e) => {

@@ -586,9 +586,10 @@ function overlay(c: Ctx, v: any) {
     <div class="ovextra">${
       extraLines ? `<div class="chatline hd">收赔账（杠分 / 花猪 / 查大叫）</div>${extraLines}` : ''
     }${wins || '<div class="sub">流局，没人胡</div>'}</div>
-    ${c.table.mode !== 'guest' ? '<div style="height:12px"></div><button class="btn" data-again>再来一局</button>' : '<div class="sub">等房主开下一局</div>'}
-    <div style="height:10px"></div>
-    <button class="btn ghost sm" data-close>看看牌</button>
+    <div class="obtns">
+      ${c.table.mode !== 'guest' ? '<button class="btn" data-again>再来一局</button>' : '<div class="sub">等房主开下一局</div>'}
+      <button class="btn ghost sm" data-close>看看牌</button>
+    </div>
   </div>`;
   document.body.appendChild(div);
   div.onclick = (e) => {

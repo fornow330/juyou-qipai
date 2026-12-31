@@ -4184,11 +4184,14 @@ input.txt::placeholder {
 
 /* 麻将一局能收出十几条明细（每次胡牌、杠分、花猪、查大叫），结算卡内部就超过一屏。
    原来整张卡上下滚，「再来一局 / 看看棋盘」被推到滚不到的位置——320 屏实测按钮在屏外。
-   现在卡改成纵向弹性：标题和按钮固定，明细区自己滚，两个按钮永远看得见。 */
+   现在卡改成纵向弹性：标题和按钮固定，明细区自己滚，两个按钮永远看得见。
+   但内容再长（四人局 3 家明细 + 战绩 + 累计 + 两个按钮）总高还是会超过卡的上限，
+   overflow:hidden 会把按钮整排裁掉。所以卡片自己可滚，按钮用 sticky 吸在底部。 */
 .overlay .card2 {
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 .overlay .card2 > * {
   flex: none;
@@ -4280,4 +4283,37 @@ input.txt::placeholder {
 .tablewrap > .mine {
   position: relative;
   z-index: 1;
+}
+
+/* 结算卡的「再来一局 / 看看棋盘」原来是竖排两个块 + 一段空白：
+   568×320 上明细一长，看牌面就被挤出卡片可视区（.card2 是 overflow:hidden，
+   页面本身不溢出，所以按钮既点不到、滚也找不到）。改成同一行排，矮屏省下 45px。 */
+.overlay .card2 > .obtns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 6px;
+  flex: none;
+  /* 卡片滚起来时按钮跟着吸底，任何高度都点得到 */
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding-top: 6px;
+  padding-bottom: 2px;
+  background: #12483a;
+}
+
+/* 明细区能被压到 0 高：568×320 上 .orows 只剩 0px（scrollHeight 157），
+   「与 3 家分别结算」下面一片空白，明细看不到也没提示可以滚。
+   给明细一个可见的下限，剩下的部分在区内滚。 */
+.overlay .card2 > .orows,
+.overlay .card2 > .ovrows {
+  min-height: 44px;
+}
+.overlay .card2 > .ovextra {
+  min-height: 24px;
+  /* 收赔账的 max-height 是 30vh（矮屏只有 96px），和上面 min 一起兜住可见性 */
+  max-height: none;
 }
