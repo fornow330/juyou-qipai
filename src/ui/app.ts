@@ -162,6 +162,10 @@ export class App {
 
   /** 挂上一张桌子：桌子自己知道玩什么时把 def 同步给界面 */
   attach(t: Table) {
+    /* 首页那张卡片点开会弹「单机练习 / 创建房间」浮层；这时候在下面填了房间码点「加入」，
+       浮层不会自己关（它只认自己的按钮），一进房就盖在房间页/牌桌上，还能被误点成单机。
+       挂上桌子时统一把浮层收掉。 */
+    document.querySelectorAll('.sheet').forEach((n) => n.remove());
     this.off?.();
     this.off = t.on(() => {
       if (t.def) this.def = t.def;
@@ -492,6 +496,9 @@ export class App {
     this.saveName();
     this.busy = true;
     this.render();
+    // 加入走的是这条独立路径（不经过 attach），浮层要在这里收：首页卡片点开的那张选玩法
+    // 浮层不会自己关，一进房就盖在房间页/牌桌上，还能被误点成「单机练习」把刚进的房间踢掉
+    document.querySelectorAll('.sheet').forEach((n) => n.remove());
     const t = new Table(null, [], null, 'guest');
     this.off?.();
     this.off = t.on(() => {
