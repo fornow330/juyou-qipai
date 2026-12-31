@@ -161,7 +161,11 @@ export class App {
     const host = hs
       ? { code: hs.code, game: defById(hs.gameId)?.name || '', steps: hs.cfg ? hs.log.length : 0 }
       : null;
+    /* 横屏手机（844×390 这类）竖向列表要滚三百多像素，「加入房间」被推到屏外，
+       所以分成左右两栏：左边只放游戏卡（两列网格），右边房间码/房主/上次。 */
     return `
+      <div class="homes">
+      <div class="hmain">
       <p class="sub">斗地主 · 四人斗地主 · 军棋 · 象棋 · 血流成河换三张。朋友各用自己的手机，同一局锁步联机。</p>
       <div class="grid">
         ${games
@@ -178,6 +182,8 @@ export class App {
           )
           .join('')}
       </div>
+      </div>
+      <div class="hside">
       ${
         host
           ? `<div class="panel" style="margin-top:14px"><div class="row">
@@ -206,7 +212,9 @@ export class App {
           <button class="btn ghost" data-act="rules">规则 / 联机</button>
         </div>
       </div>
-      <div class="footer">联机方式同 rich4-renew-app 派对模式：锁步同步，只传回答</div>`;
+      </div>
+      <div class="footer">联机方式同 rich4-renew-app 派对模式：锁步同步，只传回答</div>
+      </div>`;
   }
 
   /* ---------------- 房间 ---------------- */
