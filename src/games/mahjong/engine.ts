@@ -54,7 +54,7 @@ export interface MjState {
   ledger: { seat: number; d: number; why: string; gid?: number }[];
   /** 杠分/赔付事件的流水号，用来生成 ledger 上的 gid */
   gid?: number;
-  /** 收局原因：牌墙摸完 / 四家都胡了 / 流局，结算面板直接引用 */
+  /** 收局原因：牌墙摸完有胡 / 牌墙摸完无人胡但有赔分 / 纯粹的流局，结算面板直接引用 */
   reason: string;
 }
 
@@ -567,11 +567,19 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
       cur = nextActive(st, cur);
       claimed = false;
     }
-    // 牌墙摸完（或四家全胡提前收），先按四川规矩查花猪、查大叫，再收局；胡过的人按每次胡牌分别算过分
+    // 牌墙摸完才收局（血流成河四家全胡也不提前收，后面还能自摸、杠上花），
+    // 先按四川规矩查花猪、查大叫，再收局；胡过的人按每次胡牌分别算过分
+    const beforePenalty = st.ledger.length;
     endPenalties(st, log);
+    const punished = st.ledger.length > beforePenalty;
     st.phase = 'over';
-    const early = st.wall.length > 0;
-    st.reason = !st.wins.length ? '牌摸完了，流局' : early ? '四家都胡了，结算' : '牌摸完了，结算';
+    /* 一个人都没胡时别再笼统写「流局」：查花猪/查大叫真扣了分，玩家看到「流局」
+       却发现自己 -16，会以为结算算错。有没有赔分分两种说法写清楚。 */
+    st.reason = st.wins.length
+      ? '牌摸完了，结算'
+      : punished
+        ? '牌摸完了，无人胡牌 · 按花猪、查大叫赔分'
+        : '牌摸完了，流局（无人胡牌、也没有赔分）';
     yield say({ ev: 'over', winner: -1, reason: st.reason });
     return;
   }

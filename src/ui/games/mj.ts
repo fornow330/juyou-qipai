@@ -533,7 +533,11 @@ function overlay(c: Ctx, v: any) {
   const deals = new Map<number, { seat: number; kind: string; d: number; payers: { seat: number; d: number }[] }>();
   type Deal = { seat: number; kind: string; d: number; payers: { seat: number; d: number }[] };
   const agg = new Map<string, number>();
-  const kindOf = (w: string) => (/杠/.test(w) ? '杠' : /花猪/.test(w) ? '花猪' : /未听牌/.test(w) ? '查大叫' : '');
+  /* 引擎 v0.7.79 起把查大叫那笔写在 ledger.why 的「查大叫」里（早先叫「未听牌」），
+     这里只认旧词的话，收局最重的一笔赔分在「收赔账」里整个不见，玩家只看到总分变了、
+     明细里找不到出处。两个词都认，旧的整局日志重放也还能认出账。 */
+  const kindOf = (w: string) =>
+    /杠/.test(w) ? '杠' : /花猪/.test(w) ? '花猪' : /查大叫|未听牌/.test(w) ? '查大叫' : '';
   for (const l of v.ledger || []) {
     const kind = kindOf(l.why);
     if (!kind) continue;
@@ -585,7 +589,7 @@ function overlay(c: Ctx, v: any) {
     <div class="ovrows">${rows}</div>
     <div class="ovextra">${
       extraLines ? `<div class="chatline hd">收赔账（杠分 / 花猪 / 查大叫）</div>${extraLines}` : ''
-    }${wins || '<div class="sub">流局，没人胡</div>'}</div>
+    }${wins || '<div class="sub">本局没人胡牌</div>'}</div>
     <div class="obtns">
       ${c.table.mode !== 'guest' ? '<button class="btn" data-again>再来一局</button>' : '<div class="sub">等房主开下一局</div>'}
       <button class="btn ghost sm" data-close>看看牌</button>
