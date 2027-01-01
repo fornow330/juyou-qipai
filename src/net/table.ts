@@ -9,6 +9,9 @@ import { Session, type GameCfg, type GameDef } from '../core/session';
 
 const PREFIX = 'qipai1-';
 export const TURN_MS = 40000; // 轮到你一步的等待时间
+export const REJOIN_MAX = 5; // 断线重连最多试几拍（每拍 ≈2s 等 + 3s 连，约 25 秒）
+export const REJOIN_WAIT = 2000;
+export const REJOIN_TRY = 3000;
 export const AI_DELAY = 700; // 电脑思考的假延迟
 /** 托管时不再装「像人在想」：连着走一步一个 700ms，一局象棋上百步要三分钟以上。
  *  棋类一局动辄两三百步，再压一档才不会看着像卡住。 */
@@ -637,17 +640,17 @@ export class Table {
            他那边把房间接回来要几秒到几十秒（同一个房间码得等旧连接释放）。
            已经在房间里的人不能就此躺平不动，按节奏继续试，试满 5 拍再认输；
            自己主动退出（gone）或者已经有更新一轮在跑了，就不再排。 */
-        if (!this.gone && my === this.seq && this.rejoin < 8) {
+        if (!this.gone && my === this.seq && this.rejoin < REJOIN_MAX) {
           this.rejoin++;
-          if (this.rejoin >= 8) {
+          if (this.rejoin >= REJOIN_MAX) {
             this.error = '和房主断开了，重连通不上';
             this.emit();
             return;
           }
           clearTimeout(this.reTimer);
           this.reTimer = setTimeout(() => {
-            if (!this.gone && my === this.seq) this.joinRoom(code, name, 5000).catch(() => {});
-          }, 2500);
+            if (!this.gone && my === this.seq) this.joinRoom(code, name, REJOIN_TRY).catch(() => {});
+          }, REJOIN_WAIT);
         }
       };
       let to: any = null;
@@ -679,7 +682,7 @@ export class Table {
           this.emit();
           // 主动退出、或者连试几次都不行就别再骚扰了
           if (this.gone) return;
-          if (this.rejoin >= 8) {
+          if (this.rejoin >= REJOIN_MAX) {
             this.error = '和房主断开了，重连通不上';
             this.emit();
             return;
@@ -687,8 +690,8 @@ export class Table {
           // 断线自动重连（切后台、进隧道、房主关页都会断）
           clearTimeout(this.reTimer);
           this.reTimer = setTimeout(() => {
-            if (!this.gone && my === this.seq) this.joinRoom(code, name, 5000).catch(() => {});
-          }, 2500);
+            if (!this.gone && my === this.seq) this.joinRoom(code, name, REJOIN_TRY).catch(() => {});
+          }, REJOIN_WAIT);
         };
         // 看门狗（startPing）拿到同一个函数，两条路只走一套重连
         (this as any)._lost = lost;

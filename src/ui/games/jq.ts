@@ -557,6 +557,16 @@ function fitBoard(el: HTMLElement) {
   const box = board?.parentElement as HTMLElement | null;
   const wrap = el.querySelector('.tablewrap') as HTMLElement | null;
   if (!board || !box || !wrap) return;
+  /* 横屏是左右两栏（.tablewrap 变成 row），棋盘高度交给 CSS 的 height:100%（首屏实测 280px 正合适）。
+     这里必须把竖屏写下的 inline px 清掉：竖屏 390×844 时棋盘是 585px，转成横屏后如果留着，
+     棋盘比 390 的视口还高一截，.mine 和「确认布阵/聊天/规则」全被挤到屏幕外，
+     而 #app 上挂着 overflow:hidden，玩家连滚都滚不到——布阵直接卡死。
+     （不能靠下面的列布局公式自救：棋盘的 inline 高度会把 .mine 一起撑高，
+       按兄弟块量「已占高度」只会算成负数，永远不更新。） */
+  if (getComputedStyle(wrap).flexDirection === 'row') {
+    if (board.style.height) board.style.height = '';
+    return;
+  }
   /* 不能拿 .center 自己的 clientHeight 来算：棋盘的 height 是 px 定死的，
      会把 .center 撑到上一步的大小，底部提示/阵亡条一长就顶出屏幕，
      而且自己撑自己，量不出「现在还剩下多少能用」。改成从 .tablewrap 里

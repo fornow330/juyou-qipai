@@ -780,6 +780,14 @@ export class App {
         el.hidden = true;
         return;
       }
+      // 客人这边断线了，牌桌上却还挂着「⏳ 房主 1s」：这个倒计时谁也等不到，
+      // 客人只会以为还有时间，一直干等到放弃提示。断线时直接告诉他是在等重连。
+      if (t.mode === 'guest' && !t.connected) {
+        el.hidden = false;
+        el.textContent = '⏳ 房主断线，正在重连';
+        el.classList.add('warn');
+        return;
+      }
       const left = Math.ceil((s.lastAt + TURN_MS - Date.now()) / 1000);
       if (left <= 0 || left > 40) {
         el.hidden = true;
