@@ -32,13 +32,37 @@ export function getRec(gameId: string): Rec {
   return r && typeof r.n === 'number' ? r : { n: 0, w: 0, d: 0, l: 0 };
 }
 
-/** 这一局只记一次：同一个 session 的 key 记过就跳过（重画会反复走到这里） */
-const seen = new Set<string>();
+/** 这一局只记一次：同一个 key 记过就跳过（重画、以及刷新后重放到终局都会反复走到这里）。
+ *
+ *  这里原来是个纯内存的 Set：刷新页面就清空，于是「房主手滑刷新后自动接回原局面」
+ *  或者「客人重连后把整局日志重放到终局」这两种情况，会把同一局再记一遍，战绩局数
+ *  直接 +1。现在把记过的 key 落到 localStorage（只留最近 200 条），刷新之后照样认得出。 */
+const SEEN_KEY = 'qipai.rec.seen.v1';
+const SEEN_KEEP = 200;
+
+function loadSeen(): string[] {
+  try {
+    const j = JSON.parse(localStorage.getItem(SEEN_KEY) || '[]');
+    return Array.isArray(j) ? j.filter((x) => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+const seen = new Set<string>(loadSeen());
+
+function markSeen(k: string) {
+  seen.add(k);
+  try {
+    const arr = [...seen];
+    localStorage.setItem(SEEN_KEY, JSON.stringify(arr.slice(-SEEN_KEEP)));
+  } catch {}
+}
 
 export function recordOnce(gameId: string, key: string, res: 'w' | 'd' | 'l'): Rec {
   const k = `${gameId}:${key}`;
   if (seen.has(k)) return getRec(gameId);
-  seen.add(k);
+  markSeen(k);
   const all = load();
   const r = all[gameId] || { n: 0, w: 0, d: 0, l: 0 };
   r.n++;

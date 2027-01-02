@@ -554,6 +554,11 @@ export class App {
       }
       // 真的连不上：房主已经散了，这条「回到房间」就不该再挂着
       clearLastRoom(code);
+      // sessionStorage 里那份「我还在房间里」也要一起清：不清的话下次刷新又照着这个
+      // 已经不存在的房间码去挤，白白等十几秒；更难办的是 4 位房间码会被别人的新房间
+      // 复用，到时候会一声不响地钻进陌生人的房间
+      const stale = readInRoom();
+      if (stale && stale.code === code) clearInRoom();
       this.toast(msg);
     } finally {
       this.busy = false;

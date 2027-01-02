@@ -32,4 +32,10 @@ describe('五款游戏的结算接线', () => {
     const go = t.slice(at, t.indexOf("m.k === 'ans'", at));
     expect(go).toContain('ovDismissed.clear()');
   });
+  it('回房彻底失败时要把 sessionStorage 里「我还在房间里」一起清掉', () => {
+    const s = readFileSync(new URL('../src/ui/app.ts', import.meta.url), 'utf8');
+    const at = s.lastIndexOf('clearLastRoom(code)');
+    const tail = s.slice(at, at + 400);
+    expect(tail).toContain('clearInRoom()');
+  });
 });
