@@ -23,7 +23,13 @@ describe('五款游戏的结算接线', () => {
     ]) {
       const s = src(f);
       expect(`${f}:${s.includes(`showOver('${id}'`)}`).toBe(`${f}:true`);
-      expect(`${f}:${s.includes(`clearOver('${id}')`)}`).toBe(`${f}:true`);
+      expect(`${f}:${s.includes(`clearOver('${id}'`)}`).toBe(`${f}:true`);
     }
+  });
+  it('客人收到「开下一局」也要把关掉的结算卡忘掉，不然之后每局都看不到结算', () => {
+    const t = readFileSync(new URL('../src/net/table.ts', import.meta.url), 'utf8');
+    const at = t.lastIndexOf("m.k === 'go'");
+    const go = t.slice(at, t.indexOf("m.k === 'ans'", at));
+    expect(go).toContain('ovDismissed.clear()');
   });
 });

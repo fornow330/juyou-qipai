@@ -228,7 +228,7 @@ export function renderXq(el: HTMLElement, c: Ctx) {
     const seed = (c.table.session as any)?.cfg?.seed ?? 0;
     const rec = recordOnce(c.def?.id || 'xiangqi', String(seed), v.winner === 2 ? 'd' : win ? 'w' : 'l');
     showOver('xiangqi', t, esc(v.reason || ''), c, totLine(c), recText(rec), win);
-  } else clearOver('xiangqi');
+  } else clearOver('xiangqi', c);
 
   /* 盘面点击：闭包每次渲染更新到这里，委托只绑过一次 */
   tapFnX = (cell: number) => {

@@ -428,7 +428,7 @@ export function renderJq(el: HTMLElement, c: Ctx) {
     const rec = recordOnce(c.def?.id || 'junqi', String(seed), v.winner === 2 ? 'd' : v.winner === c.mySeat ? 'w' : 'l');
     showOver('junqi', t, sub, c, (rows || '') + totLine(c), recText(rec), v.winner === c.mySeat);
     // 底部那颗按钮先于结算层画出来，挂完就把重复的撤掉
-  } else clearOver('junqi');
+  } else clearOver('junqi', c);
   {
     const cellTap = (i: number) => {
       if (setup) {

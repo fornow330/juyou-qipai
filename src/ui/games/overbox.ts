@@ -77,7 +77,9 @@ export function totLine(c: any) {
   }${me}</b> 分</div>`;
 }
 
-export function clearOver(key: string) {
+export function clearOver(key: string, c?: any) {
   fallback.delete(key);
+  // 连桌上记的那份一起忘：只清 DOM 的话，下一局 showOver 还会被同一条 key 拦住
+  if (c) dismissedOf(c).delete(key);
   document.querySelectorAll(`[data-over="${key}"]`).forEach((n) => n.remove());
 }

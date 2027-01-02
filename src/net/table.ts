@@ -738,6 +738,11 @@ export class Table {
       this.seats = m.seats;
       if (this.def) this.session = new Session(this.def, m.cfg);
       this.log = [];
+      /* 客人这边也要把「关掉的结算卡」忘掉：以前只在房主 start() 里清，
+         客人点过一次「看看棋盘」之后，这些 key 就一直留在自己的表里，
+         房主开下一局、这一局打完，showOver 直接被 return 掉——
+         客人从此再也看不到结算卡（连「等房主开下一局」的小条都没有）。 */
+      this.ovDismissed.clear();
       this.schedule(); // 开了托管的客人在新局第一步就该自己动，别干等房主 40 秒
       this.emit();
     } else if (m.k === 'ans') {
