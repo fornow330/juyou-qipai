@@ -1,6 +1,6 @@
 import { esc } from '../esc';
 import type { Ctx } from '../app';
-import { SUITS, fanOf, suitOf, tileName, tingOf } from '../../games/mahjong/engine';
+import { SUITS, fanOf, ledgerKind, suitOf, tileName, tingOf } from '../../games/mahjong/engine';
 import { pseat } from './seat';
 import { sfxClack, sfxHu, sfxLose, sfxPass, sfxStep, sfxWin } from '../sfx';
 import { recordOnce, recText } from '../record';
@@ -536,8 +536,7 @@ function overlay(c: Ctx, v: any) {
   /* 引擎 v0.7.79 起把查大叫那笔写在 ledger.why 的「查大叫」里（早先叫「未听牌」），
      这里只认旧词的话，收局最重的一笔赔分在「收赔账」里整个不见，玩家只看到总分变了、
      明细里找不到出处。两个词都认，旧的整局日志重放也还能认出账。 */
-  const kindOf = (w: string) =>
-    /杠/.test(w) ? '杠' : /花猪/.test(w) ? '花猪' : /查大叫|未听牌/.test(w) ? '查大叫' : '';
+  const kindOf = ledgerKind;
   for (const l of v.ledger || []) {
     const kind = kindOf(l.why);
     if (!kind) continue;

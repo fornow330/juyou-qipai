@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Session } from '../src/core/session';
-import { mahjong } from '../src/games/mahjong/engine';
+import { ledgerKind, mahjong } from '../src/games/mahjong/engine';
 
 /** 血流成河的账目自查：结算面板是把 ledger 拼出来的，ledger 一旦和 scores 对不上，
  *  玩家看到的明细就永远加不出自己那行的分数。 */
@@ -46,5 +46,24 @@ describe('麻将账目与收局文案', () => {
       expect(st.reason.includes('赔分')).toBe(pen);
     }
     expect(checked).toBeGreaterThan(0); // 确实跑到了无人胡牌的局，不然这条断言等于没跑
+  }, 120000);
+  it('「收赔账」只收杠/花猪/查大叫，杠上花、抢杠胡的胡分不能被算成杠', () => {
+    let gangRows = 0;
+    let huRows = 0;
+    for (const st of games(80)) {
+      for (const l of st.ledger as any[]) {
+        const k = ledgerKind(l.why);
+        if (/自摸|点炮/.test(l.why)) {
+          // 胡牌进账（含「杠上花」「抢杠胡」这类带杠字的番名）在每条胡牌行里单独显示
+          expect(`${l.why} => ${k}`).toBe(`${l.why} => `);
+          huRows++;
+        } else if (k) {
+          expect(['杠', '花猪', '查大叫']).toContain(k);
+          gangRows++;
+        }
+      }
+    }
+    expect(huRows).toBeGreaterThan(0);
+    expect(gangRows).toBeGreaterThan(0); // 两类都真跑到了，断言才有意义
   }, 120000);
 });

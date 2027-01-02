@@ -627,6 +627,17 @@ export function create(cfg: GameCfg): { state: MjState; flow: Flow } {
  *  花猪＝手里还捏着缺门的牌，按封顶 16 分赔给其他三家；
  *  大叫＝缺门打完了却没听牌，赔给每个听牌家他们能胡的最大那份（按点炮算，不含自摸番）。
  *  两家都听的按各自最大番分别赔，谁都不漏。 */
+/** 结算卡「收赔账」只列杠分、花猪、查大叫这三类；胡牌进账（自摸/点炮）由每条胡牌行
+ *  单独展示。番名里「杠上花」「抢杠胡」也带「杠」字，这里必须先把胡牌进账排掉，
+ *  否则 24 分的杠上花自摸会被写成「收杠 +24」，真杠分（2 分/家）混在一起，玩家加不上账。 */
+export function ledgerKind(why: string): '' | '杠' | '花猪' | '查大叫' {
+  if (/自摸|点炮/.test(why)) return '';
+  if (/杠/.test(why)) return '杠';
+  if (/花猪/.test(why)) return '花猪';
+  if (/查大叫|未听牌/.test(why)) return '查大叫';
+  return '';
+}
+
 export function endPenalties(st: MjState, log: (s: string) => void = () => {}) {
   const seats = [0, 1, 2, 3];
   // 胡过的牌手不参与查花猪、查大叫：他已经落袋，后面摸牌打牌都是白送的，
