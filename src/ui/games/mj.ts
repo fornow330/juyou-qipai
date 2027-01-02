@@ -1,3 +1,4 @@
+import { newSeed } from '../../core/seed';
 import { esc } from '../esc';
 import type { Ctx } from '../app';
 import { SUITS, fanOf, ledgerKind, suitOf, tileName, tingOf } from '../../games/mahjong/engine';
@@ -467,7 +468,7 @@ export function renderMj(el: HTMLElement, c: Ctx) {
       sel = [];
       shownOver = false;
       document.querySelectorAll('[data-mjover]').forEach((n) => n.remove());
-      c.table.restart({ seed: (Date.now() % 100000) + 13, seats: 4, opts: {} });
+      c.table.restart({ seed: newSeed(), seats: 4, opts: {} });
     };
 
   if (v.phase !== 'over') {
@@ -600,7 +601,7 @@ function overlay(c: Ctx, v: any) {
     if (t.hasAttribute('data-again')) {
       div.remove();
       shownOver = false;
-      c.table.restart({ seed: (Date.now() % 100000) + 13, seats: 4, opts: {} });
+      c.table.restart({ seed: newSeed(), seats: 4, opts: {} });
     } else if (t.closest('.winhd')) {
       const row = t.closest('.winrow') as HTMLElement;
       if (row) row.classList.toggle('open');

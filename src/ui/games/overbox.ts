@@ -1,5 +1,6 @@
 /** 棋类和牌类共用的结算层：突出「谁赢了、为什么、下一局怎么开」。
  *  只由各游戏的 render 调用，phase 回到进行中时自动撤掉。 */
+import { newSeed } from '../../core/seed';
 
 /** 玩家主动点了「看看棋盘」关掉的那些：本局内别再自己弹回来，
  *  否则聊天、延迟之类的重绘一发生，结算层又盖上来，牌面根本看不全。
@@ -55,7 +56,7 @@ export function showOver(
     if (t.hasAttribute('data-again')) {
       div.remove();
       dismissedOf(c).delete(key);
-      c.table.restart({ seed: (Date.now() % 100000) + 7, seats: c.table.seats.length, opts: {} });
+      c.table.restart({ seed: newSeed(), seats: c.table.seats.length, opts: {} });
     } else if (t.hasAttribute('data-close')) {
       // 收成右下角一颗小按钮，而不是整个删掉：
       // 棋盘要看得见，但「再来一局」的入口不能跟着一起消失（以前关掉就只剩退房一条路）

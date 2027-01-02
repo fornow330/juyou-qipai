@@ -1,3 +1,4 @@
+import { newSeed } from '../core/seed';
 import { esc } from './esc';
 import { Table, allGames, defById, myName, newId, TURN_MS, readHostSaved, clearHostSaved, type Seat } from '../net/table';
 import type { GameDef } from '../core/session';
@@ -616,7 +617,7 @@ export class App {
         this.saveName();
         const seats: Seat[] = [{ id: newId(), name: this.name || '我', ai: false, away: false }];
         for (let i = 1; i < g.min; i++) seats.push({ id: 'ai' + i, name: `电脑${i}`, ai: true, away: false });
-        const t = new Table(g, seats, { seed: (Date.now() % 100000) + 1, seats: seats.length, opts: {} }, 'solo');
+        const t = new Table(g, seats, { seed: newSeed(), seats: seats.length, opts: {} }, 'solo');
         this.attach(t);
         this.render();
         break;
@@ -672,7 +673,7 @@ export class App {
         if (seats.length !== g.max) seats.length = g.max;
         for (let i = 0; i < seats.length; i++) if (!seats[i]) seats[i] = { id: 'ai' + i + Date.now(), name: `电脑${i}`, ai: true, away: false };
         t.setSeats(seats);
-        t.start({ seed: (Date.now() % 100000) + 1, seats: seats.length, opts: {} });
+        t.start({ seed: newSeed(), seats: seats.length, opts: {} });
         break;
       }
       case 'copy': {

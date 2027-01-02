@@ -1,3 +1,4 @@
+import { newSeed } from '../../core/seed';
 import { esc } from '../esc';
 import type { Ctx } from '../app';
 import { sfxCapture, sfxClack, sfxLose, sfxStep, sfxWin } from '../sfx';
@@ -259,7 +260,7 @@ export function renderXq(el: HTMLElement, c: Ctx) {
     };
   const again = el.querySelector('[data-again]') as HTMLElement | null;
   if (again)
-    again.onclick = () => c.table.restart({ seed: (Date.now() % 100000) + 3, seats: 2, opts: {} });
+    again.onclick = () => c.table.restart({ seed: newSeed(), seats: 2, opts: {} });
   if (fresh) fitBoard(el);
   scheduleFit(el);
 }

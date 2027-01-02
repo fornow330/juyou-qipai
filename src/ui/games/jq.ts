@@ -1,3 +1,4 @@
+import { newSeed } from '../../core/seed';
 import { esc } from '../esc';
 import type { Ctx } from '../app';
 import { sfxBomb, sfxCapture, sfxClack, sfxLose, sfxStep, sfxWin } from '../sfx';
@@ -508,7 +509,7 @@ export function renderJq(el: HTMLElement, c: Ctx) {
       c.answer(ans);
     };
   const again = el.querySelector('[data-again]') as HTMLElement | null;
-  if (again) again.onclick = () => c.table.restart({ seed: (Date.now() % 100000) + 11, seats: 2, opts: {} });
+  if (again) again.onclick = () => c.table.restart({ seed: newSeed(), seats: 2, opts: {} });
 }
 
 function valid(p: { c: number; t: number }, seat: number) {

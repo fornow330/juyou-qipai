@@ -1,3 +1,4 @@
+import { newSeed } from '../../core/seed';
 import { esc } from '../esc';
 import type { Ctx } from '../app';
 import { RANK_TXT, SUIT_TXT, beats, bidLevel, detect, genMoves, handPower, hintMoves } from '../../games/doudizhu/engine';
@@ -560,7 +561,7 @@ export function renderDdz(el: HTMLElement, c: Ctx) {
       sel = [];
       shownOver = false;
       el.querySelectorAll('[data-ddzover]').forEach((n) => n.remove());
-      c.table.restart({ seed: (Date.now() % 100000) + 7, seats: c.table.seats.length, opts: {} });
+      c.table.restart({ seed: newSeed(), seats: c.table.seats.length, opts: {} });
     };
 
   if (v.phase !== 'over') {
@@ -651,7 +652,7 @@ function overlay(el: HTMLElement, c: Ctx, v: any) {
     if (t.hasAttribute('data-again')) {
       div.remove();
       shownOver = false;
-      c.table.restart({ seed: (Date.now() % 100000) + 7, seats: c.table.seats.length, opts: {} });
+      c.table.restart({ seed: newSeed(), seats: c.table.seats.length, opts: {} });
     } else if (t.hasAttribute('data-close') || t === div) {
       // 只是关掉看看牌面：本局别再自动弹回来，但开局入口要留在右下角
       shrinkOver(div, canAgain);
