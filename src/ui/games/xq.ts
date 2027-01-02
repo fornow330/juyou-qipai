@@ -219,6 +219,17 @@ export function renderXq(el: HTMLElement, c: Ctx) {
       : ''
   }</div>`;
 
+  /* 收局结算：象棋这边原来只把「你赢了（…）」写进底下一行小字，既没有结算卡、
+     也没有「再来一局」按钮，战绩更是从来没记过（recordOnce 导进来了却没人调）。
+     和军棋那条路对齐：弹同一张结算卡，顺手把这一局记进战绩。 */
+  if (v.phase === 'over') {
+    const win = v.winner === c.mySeat;
+    const t = v.winner === 2 ? '和棋' : win ? '你赢了' : '你输了';
+    const seed = (c.table.session as any)?.cfg?.seed ?? 0;
+    const rec = recordOnce(c.def?.id || 'xiangqi', String(seed), v.winner === 2 ? 'd' : win ? 'w' : 'l');
+    showOver('xiangqi', t, esc(v.reason || ''), c, totLine(c), recText(rec), win);
+  } else clearOver('xiangqi');
+
   /* 盘面点击：闭包每次渲染更新到这里，委托只绑过一次 */
   tapFnX = (cell: number) => {
     if (!myTurn || v.phase === 'over') return;
